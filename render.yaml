@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: science84
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    envVars:
+      - key: UPLOAD_CODE
+        sync: false
