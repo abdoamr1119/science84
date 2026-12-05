@@ -28,6 +28,10 @@ const SECTIONS = [
     { id: 'organic245', ar: 'ORGANIC 245' },
     { id: 'statistics', ar: 'احصاء' }
   ] },
+  { id: 'biochemistry', ar: 'قسم الكيمياء الحيوية', en: 'Biochemistry', subs: [
+    { id: 'biomolecules', ar: 'Structures & Functions of Biomolecules' },
+    { id: 'protein', ar: 'Protein' }
+  ] },
   { id: 'physics', ar: 'قسم الفيزياء', en: 'Physics', subs: [
     { id: 'optics', ar: 'OPTICS' },
     { id: 'modern-physics', ar: 'MODERN PHYSICS' },
