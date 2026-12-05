@@ -47,3 +47,10 @@ h3{margin:28px 0 12px}
 .toast.on{transform:translateX(-50%)}
 @media(max-width:560px){.file{flex-wrap:wrap}.acts{width:100%}.acts .btn{flex:1;text-align:center}}
 .credit{color:var(--deep);display:inline-block;margin-top:6px}
+
+.sm{color:var(--muted);font-size:.88rem}
+.grid.subs{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.sec.sub{padding:18px 20px;border-top-width:5px}
+.sec.sub h2{font-size:1.05rem;line-height:1.4;direction:ltr;text-align:right}
+.sec.sub h2:lang(ar){direction:rtl}
+footer .credit{color:var(--deep);font-weight:600;margin-top:6px}
