@@ -99,7 +99,7 @@ async function readSite() {
   if (!CLOUD) {
     try { return cleanSite(JSON.parse(fs.readFileSync(LOCAL_SITE, 'utf8'))); } catch { return cleanSite(null); }
   }
-  const r = await sb('/storage/v1/object/' + BUCKET + '/' + SITE_PATH);
+  const r = await sb('/storage/v1/object/' + BUCKET + '/' + SITE_PATH + '?cb=' + Date.now());
   if (r.ok && r.body && typeof r.body === 'object') return cleanSite(r.body);
   return cleanSite(null);
 }
@@ -111,7 +111,7 @@ async function writeSite(data) {
     fs.writeFileSync(LOCAL_SITE, body);
     return;
   }
-  const up = await sb('/storage/v1/object/' + BUCKET + '/' + SITE_PATH, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-upsert': 'true' }, body });
+  const up = await sb('/storage/v1/object/' + BUCKET + '/' + SITE_PATH, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-upsert': 'true', 'cache-control': 'max-age=0, no-store' }, body });
   if (!up.ok) throw new Error('site_save_failed ' + JSON.stringify(up.body));
 }
 
