@@ -24,7 +24,8 @@ const SECTIONS = [
     { id: 'thermodynamics', ar: 'THERMODYNAMICS' },
     { id: 'organic241', ar: 'ORGANIC 241' },
     { id: 'safety', ar: 'SAFETY' },
-    { id: 'sporganic245', ar: 'SP ORGANIC 245' },
+    { id: 'sp', ar: 'SP' },
+    { id: 'organic245', ar: 'ORGANIC 245' },
     { id: 'statistics', ar: 'احصاء' }
   ] },
   { id: 'physics', ar: 'قسم الفيزياء', en: 'Physics', subs: [
