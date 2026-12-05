@@ -51,6 +51,11 @@ const SECTIONS = [
 ];
 const TYPES = ['lecture', 'section', 'exam', 'summary', 'other'];
 
+// محتوى الصفحة الرئيسية: المواعيد والإعلانات والروابط (بيتحفظ في Supabase أو على القرص)
+const SITE_PATH = '_site/content.json';
+const LOCAL_SITE = path.join(DATA, 'site.json');
+
+
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml' };
 const json = (res, code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
 const authed = req => !CODE || req.headers['x-code'] === CODE;
@@ -60,6 +65,54 @@ function validTarget(section, subject) {
   if (!s) return null;
   const sub = s.subs.find(x => x.id === subject);
   return sub ? { section: s.id, subject: sub.id } : null;
+}
+
+const cleanText = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, n);
+const cleanUrl = v => { const u = String(v || '').trim().slice(0, 400); return /^(https?:\/\/|mailto:)/i.test(u) ? u : ''; };
+function cleanSite(input) {
+  const src = input && typeof input === 'object' ? input : {};
+  const arr = v => (Array.isArray(v) ? v.slice(0, 80) : []);
+  const out = { exams: [], announcements: [], links: [] };
+  for (const x of arr(src.exams)) {
+    if (!x || typeof x !== 'object') continue;
+    const title = cleanText(x.title, 120), at = cleanText(x.at, 30);
+    if (!title || !/^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2})?$/.test(at)) continue;
+    out.exams.push({ title, at, place: cleanText(x.place, 80) });
+  }
+  for (const x of arr(src.announcements)) {
+    if (!x || typeof x !== 'object') continue;
+    const text = cleanText(x.text, 600);
+    if (!text) continue;
+    out.announcements.push({ text, at: cleanText(x.at, 60), link: cleanUrl(x.link) });
+  }
+  for (const x of arr(src.links)) {
+    if (!x || typeof x !== 'object') continue;
+    const title = cleanText(x.title, 120), url = cleanUrl(x.url);
+    if (!title || !url) continue;
+    out.links.push({ title, url, note: cleanText(x.note, 140) });
+  }
+  out.exams.sort((a, b) => a.at.localeCompare(b.at));
+  return out;
+}
+
+async function readSite() {
+  if (!CLOUD) {
+    try { return cleanSite(JSON.parse(fs.readFileSync(LOCAL_SITE, 'utf8'))); } catch { return cleanSite(null); }
+  }
+  const r = await sb('/storage/v1/object/' + BUCKET + '/' + SITE_PATH);
+  if (r.ok && r.body && typeof r.body === 'object') return cleanSite(r.body);
+  return cleanSite(null);
+}
+
+async function writeSite(data) {
+  const body = JSON.stringify(data);
+  if (!CLOUD) {
+    fs.mkdirSync(DATA, { recursive: true });
+    fs.writeFileSync(LOCAL_SITE, body);
+    return;
+  }
+  const up = await sb('/storage/v1/object/' + BUCKET + '/' + SITE_PATH, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-upsert': 'true' }, body });
+  if (!up.ok) throw new Error('site_save_failed ' + JSON.stringify(up.body));
 }
 
 async function sb(p, opts = {}) {
@@ -124,6 +177,23 @@ async function handle(req, res) {
 
   if (p === '/api/config') return json(res, 200, { needsCode: !!CODE, storage: CLOUD ? 'cloud' : 'local', sections: SECTIONS, types: TYPES });
 
+  if (p === '/api/site' && req.method === 'GET') {
+    try { return json(res, 200, await readSite()); } catch (e) { console.error(e); return json(res, 200, cleanSite(null)); }
+  }
+
+  if (p === '/api/site' && req.method === 'POST') {
+    if (!authed(req)) return json(res, 401, { error: 'الكود غلط' });
+    const chunks = []; let n = 0;
+    req.on('data', c => { n += c.length; if (n > 300000) { req.destroy(); } else chunks.push(c); });
+    await new Promise(done => req.on('end', done).on('aborted', done));
+    let body = null;
+    try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return json(res, 400, { error: 'البيانات غلط' }); }
+    const data = cleanSite(body);
+    try { await writeSite(data); } catch (e) { console.error(e); return json(res, 502, { error: 'مش قادر أحفظ دلوقتي' }); }
+    return json(res, 200, data);
+  }
+
+
   if (p === '/api/files' && req.method === 'GET') return json(res, 200, await listFiles());
 
   if (p === '/api/files' && req.method === 'POST') {
@@ -163,7 +233,7 @@ async function handle(req, res) {
   if (!WEB.includes(name)) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('404'); }
   const file = path.join(__dirname, name);
   res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
-  fs.createReadStream(file).pipe(res);
+  fs.createReadStream(file).on('error', () => { if (!res.headersSent) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); } res.end('404'); }).pipe(res);
 }
 
 http.createServer((req, res) => {
