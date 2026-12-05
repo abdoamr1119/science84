@@ -162,7 +162,7 @@ async function handle(req, res) {
   const name = p === '/' ? 'index.html' : p.slice(1);
   if (!WEB.includes(name)) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('404'); }
   const file = path.join(__dirname, name);
-  res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
+  res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
   fs.createReadStream(file).pipe(res);
 }
 
