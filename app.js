@@ -8,6 +8,7 @@ const LOOK = {
 const TYPES = { lecture: 'محاضرة', section: 'سكشن', exam: 'امتحان', summary: 'ملخص', other: 'أخرى' };
 const $ = s => document.querySelector(s), app = $('#app');
 let files = [], meta = { sections: [], needsCode: false, storage: 'local' }, filter = 'all', query = '';
+let site = { exams: [], announcements: [], links: [] }, tick = null, draft = null, adminCode = '';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const size = b => b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
@@ -23,6 +24,10 @@ async function load() {
     const [f, c] = await Promise.all([fetch('/api/files').then(r => r.json()), fetch('/api/config').then(r => r.json())]);
     files = Array.isArray(f) ? f : []; meta = c;
   } catch { toast('مش قادر أحمّل الملفات'); }
+  try {
+    const s = await fetch('/api/site').then(r => r.json());
+    if (s && !Array.isArray(s)) site = { exams: s.exams || [], announcements: s.announcements || [], links: s.links || [] };
+  } catch {}
   render();
 }
 
@@ -35,6 +40,7 @@ function fileRow(f) {
 }
 
 function render() {
+  clearInterval(tick);
   const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean); // ['s','chemistry','thermo']
   if (query) return searchView();
   if (parts[0] === 's' && secById(parts[1])) {
@@ -47,6 +53,7 @@ function render() {
 function bindCommon() {
   document.querySelectorAll('[data-del]').forEach(b => b.onclick = () => del(b.dataset.del));
   document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { filter = b.dataset.f; render(); });
+  const mg = $('#mg'); if (mg) mg.onclick = openAdmin;
 }
 
 function homeView() {
@@ -56,8 +63,10 @@ function homeView() {
     const n = files.filter(f => f.section === s.id).length;
     return `<a class="sec" href="#/s/${s.id}" style="--c:${color(s.id)}"><div class="ic">${icon(s.id)}</div><h2>${esc(s.ar)}</h2><div class="en">${esc(s.en || '')}</div><div class="n">${n} ملف · ${s.subs.length} مادة</div></a>`;
   }).join('')}</div>
-  <h3>آخر المرفوعات</h3><div class="list">${files.slice(0, 6).map(fileRow).join('') || '<div class="empty">لسه مفيش ملفات. افتح أي مادة وارفع أول ملف.</div>'}</div>`;
+  ${datesBlock()}${annBlock()}${linksBlock()}
+  <div class="manage"><button class="btn" id="mg">${BLK_ICONS.gear} إدارة المحتوى</button></div>`;
   bindCommon();
+  startCountdown();
 }
 
 function sectionView(id) {
@@ -130,6 +139,119 @@ async function del(id) {
   const r = await fetch('/api/files/' + id, { method: 'DELETE', headers: { 'x-code': code || '' } });
   if (!r.ok) return toast((await r.json().catch(() => ({}))).error || 'مش قادر أحذف');
   await load(); toast('اتحذف');
+}
+
+
+/* ===== المواعيد المهمة · الإعلانات · الروابط ===== */
+const BLK_ICONS = {
+  cal: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>',
+  bell: '<svg viewBox="0 0 24 24"><path d="M3 11v2a1 1 0 0 0 1 1h3l7 4V6L7 10H4a1 1 0 0 0-1 1z"/><path d="M18 9a4 4 0 0 1 0 6"/></svg>',
+  link: '<svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/></svg>',
+  gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>'
+};
+function parseAt(s) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?$/.exec(String(s || '').trim());
+  if (!m) return NaN;
+  return new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)).getTime();
+}
+const dayName = t => new Date(t).toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' });
+const clock = t => new Date(t).toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' });
+const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
+function leftText(ms) {
+  if (ms <= 0) return 'بدأ';
+  const d = Math.floor(ms / 86400000), h = Math.floor(ms / 3600000) % 24, mi = Math.floor(ms / 60000) % 60, se = Math.floor(ms / 1000) % 60;
+  if (d > 0) return `${d} يوم · ${h} ساعة · ${mi} دقيقة`;
+  if (h > 0) return `${h} ساعة · ${mi} دقيقة · ${se} ثانية`;
+  return `${mi} دقيقة · ${se} ثانية`;
+}
+function startCountdown() {
+  clearInterval(tick);
+  const el = $('#cdnum'); if (!el) return;
+  const target = +el.dataset.cd;
+  const upd = () => { el.textContent = leftText(target - Date.now()); };
+  upd(); tick = setInterval(upd, 1000);
+}
+function datesBlock() {
+  const now = Date.now();
+  const up = site.exams.filter(x => parseAt(x.at) > now).sort((a, b) => parseAt(a.at) - parseAt(b.at));
+  const past = site.exams.filter(x => parseAt(x.at) <= now).sort((a, b) => parseAt(b.at) - parseAt(a.at));
+  const ex = up.concat(past), next = up[0];
+  const cd = next ? `<div class="cd"><div class="cdtxt"><div class="cdl">باقي على</div><b>${esc(next.title)}</b><div class="cds">${dayName(parseAt(next.at))}${/T/.test(next.at) ? ' · ' + clock(parseAt(next.at)) : ''}</div></div><div id="cdnum" class="cdnum" data-cd="${parseAt(next.at)}"></div></div>` : '';
+  const rows = ex.map(x => {
+    const t = parseAt(x.at), past = t <= now, dd = Math.ceil((t - now) / 86400000);
+    return `<div class="drow${past ? ' past' : ''}"><div class="dt"><b>${esc(x.title)}</b>${x.place ? `<small>${esc(x.place)}</small>` : ''}</div><div class="dd">${dayName(t)}${/T/.test(x.at) ? ' · ' + clock(t) : ''}</div><div class="dn">${past ? 'انتهى' : dd <= 0 ? 'النهاردة' : 'باقي ' + dd + ' يوم'}</div></div>`;
+  }).join('');
+  return `<section class="blk"><div class="bh"><span class="bi">${BLK_ICONS.cal}</span><h3>جداول الامتحانات والمواعيد المهمة</h3></div>${cd}${rows ? `<div class="dates">${rows}</div>` : '<div class="empty sm">لسه مفيش مواعيد مضافة</div>'}</section>`;
+}
+function annBlock() {
+  const list = site.announcements.map(a => `<div class="ann"><div class="atx">${esc(a.text)}</div>${(a.at || a.link) ? `<div class="am">${esc(a.at || '')}${a.link ? ` <a href="${esc(a.link)}" target="_blank" rel="noopener">التفاصيل ↗</a>` : ''}</div>` : ''}</div>`).join('');
+  return `<section class="blk"><div class="bh"><span class="bi">${BLK_ICONS.bell}</span><h3>إعلانات مهمة</h3></div>${list ? `<div class="anns">${list}</div>` : '<div class="empty sm">لسه مفيش إعلانات</div>'}</section>`;
+}
+function linksBlock() {
+  const list = site.links.map(l => `<a class="lk" href="${esc(l.url)}" target="_blank" rel="noopener"><b>${esc(l.title)}</b><small>${esc(l.note || hostOf(l.url))}</small></a>`).join('');
+  return `<section class="blk"><div class="bh"><span class="bi">${BLK_ICONS.link}</span><h3>روابط مهمة</h3></div>${list ? `<div class="lks">${list}</div>` : '<div class="empty sm">لسه مفيش روابط مضافة</div>'}</section>`;
+}
+
+function openAdmin() {
+  const m = document.createElement('div'); m.className = 'modal'; m.id = 'admin';
+  m.innerHTML = `<div class="box"><h3>إدارة المحتوى</h3><p class="sm" style="color:var(--muted)">المواعيد والإعلانات والروابط بتتعدل من هنا. اكتب كود الرفع.</p>
+  <label>الكود</label><input id="ak" type="password" autocomplete="off">
+  <div class="row"><button class="btn pri" id="aok">دخول</button><button class="btn" id="ano">إلغاء</button></div></div>`;
+  document.body.append(m);
+  $('#ano').onclick = () => m.remove();
+  const go = async () => {
+    adminCode = $('#ak').value.trim();
+    if (!adminCode) return toast('اكتب الكود');
+    const r = await fetch('/api/site', { method: 'POST', headers: { 'x-code': adminCode, 'Content-Type': 'application/json' }, body: JSON.stringify(site) });
+    if (!r.ok) return toast((await r.json().catch(() => ({}))).error || 'الكود غلط');
+    m.remove(); draft = JSON.parse(JSON.stringify(site)); editorModal();
+  };
+  $('#aok').onclick = go;
+  $('#ak').onkeydown = e => { if (e.key === 'Enter') go(); };
+}
+
+function editorHTML() {
+  const ex = draft.exams.map((x, i) => `<div class="erow"><input data-k="exams" data-i="${i}" data-f="title" value="${esc(x.title)}" placeholder="اسم المادة أو الموعد"><input data-k="exams" data-i="${i}" data-f="at" type="datetime-local" value="${esc(x.at)}"><input data-k="exams" data-i="${i}" data-f="place" value="${esc(x.place || '')}" placeholder="المكان (اختياري)"><button class="x" data-rm="exams" data-i="${i}" title="حذف">✕</button></div>`).join('');
+  const an = draft.announcements.map((a, i) => `<div class="erow"><textarea data-k="announcements" data-i="${i}" data-f="text" rows="2" placeholder="نص الإعلان">${esc(a.text)}</textarea><input data-k="announcements" data-i="${i}" data-f="at" value="${esc(a.at || '')}" placeholder="التاريخ (اختياري)"><input data-k="announcements" data-i="${i}" data-f="link" value="${esc(a.link || '')}" placeholder="رابط (اختياري)" dir="ltr"><button class="x" data-rm="announcements" data-i="${i}" title="حذف">✕</button></div>`).join('');
+  const lk = draft.links.map((l, i) => `<div class="erow"><input data-k="links" data-i="${i}" data-f="title" value="${esc(l.title)}" placeholder="اسم الرابط"><input data-k="links" data-i="${i}" data-f="url" value="${esc(l.url)}" placeholder="https://..." dir="ltr"><input data-k="links" data-i="${i}" data-f="note" value="${esc(l.note || '')}" placeholder="وصف قصير (اختياري)"><button class="x" data-rm="links" data-i="${i}" title="حذف">✕</button></div>`).join('');
+  return `<div class="eg"><h4>المواعيد والامتحانات</h4>${ex}<button class="btn add" data-add="exams">+ موعد</button></div>
+  <div class="eg"><h4>الإعلانات</h4>${an}<button class="btn add" data-add="announcements">+ إعلان</button></div>
+  <div class="eg"><h4>الروابط</h4>${lk}<button class="btn add" data-add="links">+ رابط</button></div>`;
+}
+
+function bindEd(draw) {
+  document.querySelectorAll('#ed [data-k]').forEach(el => el.oninput = () => { draft[el.dataset.k][+el.dataset.i][el.dataset.f] = el.value; });
+  document.querySelectorAll('#ed [data-rm]').forEach(b => b.onclick = () => { draft[b.dataset.rm].splice(+b.dataset.i, 1); draw(); });
+  document.querySelectorAll('#ed [data-add]').forEach(b => b.onclick = () => {
+    const k = b.dataset.add;
+    draft[k].push(k === 'exams' ? { title: '', at: '', place: '' } : k === 'announcements' ? { text: '', at: '', link: '' } : { title: '', url: '', note: '' });
+    draw();
+  });
+}
+
+function editorModal() {
+  const m = document.createElement('div'); m.className = 'modal'; m.id = 'admin';
+  m.innerHTML = `<div class="box wide"><h3>إدارة المحتوى</h3><div id="ed"></div>
+  <div class="row"><button class="btn pri" id="sv">حفظ</button><button class="btn" id="cx">إغلاق</button></div></div>`;
+  document.body.append(m);
+  const draw = () => { $('#ed').innerHTML = editorHTML(); bindEd(draw); };
+  draw();
+  $('#cx').onclick = () => m.remove();
+  $('#sv').onclick = saveSite;
+}
+
+async function saveSite() {
+  for (const x of draft.exams) if (!x.title.trim() || !x.at) return toast('كمّل اسم الموعد وتاريخه');
+  for (const a of draft.announcements) if (!a.text.trim()) return toast('في إعلان فاضي');
+  for (const l of draft.links) { if (!l.title.trim()) return toast('في رابط من غير اسم'); if (!/^https?:\/\//i.test(l.url.trim())) return toast('الرابط لازم يبدأ بـ https://'); }
+  const btn = $('#sv'); if (btn) { btn.disabled = true; btn.textContent = 'بيتحفظ...'; }
+  const r = await fetch('/api/site', { method: 'POST', headers: { 'x-code': adminCode, 'Content-Type': 'application/json' }, body: JSON.stringify(draft) });
+  if (btn) { btn.disabled = false; btn.textContent = 'حفظ'; }
+  if (!r.ok) return toast((await r.json().catch(() => ({}))).error || 'مش قادر أحفظ');
+  const saved = await r.json();
+  site = { exams: saved.exams || [], announcements: saved.announcements || [], links: saved.links || [] };
+  const m = $('#admin'); if (m) m.remove();
+  render(); toast('اتحفظ ✅');
 }
 
 $('#q').oninput = e => { query = e.target.value.trim().toLowerCase(); render(); };
