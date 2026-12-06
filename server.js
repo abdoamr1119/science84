@@ -68,6 +68,12 @@ const SECTIONS = [
   { id: 'environment', ar: 'قسم علوم البيئة', en: 'Environmental Science', subs: [
     { id: 'earth-basics', ar: 'اساسيات ارض' },
     { id: 'env-intro', ar: 'مقدمة في علوم البيئة' }
+  ] },
+  { id: 'university', ar: 'مواد متطلب الجامعة والحر', en: 'University Requirements', subs: [
+    { id: 'ethics', ar: 'اخلاقيات المهنة' },
+    { id: 'skills', ar: 'مهارات' },
+    { id: 'law-intro', ar: 'مدخل الى القانون' },
+    { id: 'quality-intro', ar: 'مدخل الى الجودة' }
   ] }
 ];
 const TYPES = ['lecture', 'section', 'exam', 'summary', 'other'];
