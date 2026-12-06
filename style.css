@@ -200,3 +200,35 @@ html[data-theme="dark"] body{background:transparent}   /* html بيحمل الخ
 .hero-sci svg{display:block}
 @media(max-width:560px){.hero-sci .hs-dna,.hero-sci .flask{display:none}.hero-sci .benzene{left:auto;right:2px;bottom:-34px}}
 @media(prefers-reduced-motion:reduce){.sci *,.hero-sci *{animation:none!important}}
+
+/* ===== شاشة الترحيب (أول زيارة بس) ===== */
+:root{--wel-accent:#12a07c;--wel-row:color-mix(in srgb,var(--mint) 8%,var(--card));--wel-line:color-mix(in srgb,var(--mint) 34%,var(--line));--wel-b1:#6fe6c8;--wel-b2:#22bf98}
+html[data-theme="dark"]{--wel-accent:#5fe3c0;--wel-row:color-mix(in srgb,var(--mint) 10%,var(--card));--wel-line:color-mix(in srgb,var(--mint) 24%,var(--line));--wel-b1:#2ec39a;--wel-b2:#12896a}
+body.wel-open{overflow:hidden}
+.wel{position:fixed;inset:0;z-index:40;display:none;align-items:center;justify-content:center;padding:16px;background:#052435b3;-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px);overflow-y:auto;overscroll-behavior:contain}
+.wel.on{display:flex}
+.welcard{position:relative;width:100%;max-width:430px;max-height:calc(100dvh - 32px);overflow-y:auto;background:var(--card);color:var(--ink);border-radius:26px;padding:20px 20px 16px;box-shadow:0 24px 60px #02121a66;text-align:center;animation:welin .3s ease}
+.welcard:focus{outline:none}
+@keyframes welin{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
+.welx{position:absolute;top:14px;left:14px;width:30px;height:30px;padding:0;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--muted);font:inherit;font-size:15px;line-height:1;cursor:pointer;display:grid;place-items:center}
+.welx:hover{border-color:var(--wel-accent);color:var(--ink)}
+.wellogo{width:72px;height:72px;border-radius:50%;margin:2px auto 12px;display:grid;place-items:center;background:var(--card);box-shadow:0 0 0 8px var(--card),0 8px 20px #0b3b4f26}
+.wellogo img{width:58px;height:58px;display:block;border-radius:50%}
+.welhi{margin:0;color:var(--wel-accent);font-weight:700;font-size:.95rem;font-family:Cairo,'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif}
+.welh2{margin:6px 0 0;font-size:1.45rem;line-height:1.35;font-weight:800;color:var(--ink)}
+.welh2 .welnum{color:var(--wel-accent)}
+.welsub{margin:7px 0 16px;color:var(--muted);font-size:.86rem}
+.welsteps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:13px;text-align:start}
+.welsteps li{display:flex;align-items:center;gap:11px;background:var(--wel-row);border:1px solid var(--wel-line);border-radius:16px;padding:9px 12px}
+.welsteps .tx{flex:1;min-width:0}
+.welsteps b{display:block;font-size:.93rem;font-weight:700;line-height:1.45}
+.welsteps small{display:block;color:var(--muted);font-size:.79rem;line-height:1.45;margin-top:2px}
+.welsteps .n{flex:none;width:28px;height:28px;border-radius:50%;background:linear-gradient(160deg,var(--wel-b1),var(--wel-b2));color:#fff;font-weight:800;font-size:.82rem;display:grid;place-items:center;box-shadow:0 3px 8px #1fbd9540}
+.welgo{width:100%;margin-top:18px;padding:14px;border:0;border-radius:14px;background:var(--deep);color:#fff;font:inherit;font-weight:700;font-size:1rem;cursor:pointer;transition:.15s}
+.welgo:hover{filter:brightness(1.14)}
+.welgo:focus-visible{outline:2px solid var(--wel-accent);outline-offset:3px}
+.welcredit{margin:12px 0 0;color:var(--muted);font-size:.78rem;opacity:.85}
+html[data-theme="dark"] .welgo{background:var(--mint);color:#062430}
+@media(max-width:560px){.welcard{padding:18px 16px 14px;border-radius:24px}.welh2{font-size:1.32rem}.welsteps{gap:11px}.welsteps li{padding:10px 12px}.wellogo{width:64px;height:64px;margin-bottom:10px}.wellogo img{width:52px;height:52px}.welgo{padding:13px}}
+@media(max-height:720px){.welcard{padding:14px 14px 12px}.wellogo{width:50px;height:50px;margin:0 auto 8px;box-shadow:0 0 0 6px var(--card),0 6px 16px #0b3b4f22}.wellogo img{width:40px;height:40px}.welhi{font-size:.88rem}.welh2{font-size:1.16rem;margin-top:4px}.welsub{margin:5px 0 10px;font-size:.8rem}.welsteps{gap:8px}.welsteps li{padding:7px 11px}.welsteps b{font-size:.85rem}.welsteps small{font-size:.73rem}.welsteps .n{width:25px;height:25px;font-size:.76rem}.welgo{margin-top:12px;padding:11px;font-size:.95rem}.welcredit{margin-top:8px;font-size:.72rem}}
+@media(prefers-reduced-motion:reduce){.welcard{animation:none}}
