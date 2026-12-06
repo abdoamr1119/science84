@@ -1,6 +1,6 @@
 /* service worker · علوم إسكندرية دفعة 84 */
-const CACHE = 's84-v5';
-const SHELL = ['/', '/index.html', '/style.css?v=5', '/app.js?v=5', '/logo.svg', '/manifest.webmanifest', '/icon-192.png'];
+const CACHE = 's84-v6';
+const SHELL = ['/', '/index.html', '/style.css?v=6', '/app.js?v=6', '/logo.svg', '/manifest.webmanifest', '/icon-192.png'];
 
 self.addEventListener('install', e => {
   self.skipWaiting();
@@ -20,7 +20,7 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   const u = new URL(req.url);
   if (u.origin !== location.origin) return;
-  if (u.pathname.indexOf('/api/') === 0) return;   /* الملفات والبيانات دايمًا من الشبكة */
+  if (u.pathname.indexOf('/api/') === 0 || u.pathname.indexOf('/f/') === 0) return;   /* الملفات والبيانات دايمًا من الشبكة */
 
   if (req.mode === 'navigate') {
     e.respondWith(
