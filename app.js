@@ -631,12 +631,12 @@ function statsGate(done) {
   m.innerHTML = `<div class="box gate">
     <div class="gico">${LOCK_ICON}</div>
     <h3>إحصائيات الزيارات</h3>
-    <p class="sm gsub">الصفحة دي ليك انت بس، اكتب كود الرفع عشان تفتحها.</p>
-    <label for="gk">كود الرفع</label>
+    <p class="sm gsub">الصفحة دي ليك انت بس، اكتب كود الإحصائيات عشان تفتحها.</p>
+    <label for="gk">كود الإحصائيات</label>
     <input id="gk" type="password" autocomplete="off" dir="ltr">
     <p class="gerr" id="gerr" hidden>${XICON}<span>الكود غلط. جرّب تاني.</span></p>
     <div class="row"><button class="btn pri" id="gok" type="button">دخول</button><button class="btn" id="gno" type="button">إلغاء</button></div>
-    <p class="gnote">نفس كود إدارة المحتوى. الدخول مش بيتحفظ في المتصفح، وبيتطلب كل مرة.</p>
+    <p class="gnote">ده كود الإحصائيات، مش كود إدارة المحتوى. الدخول مش بيتحفظ في المتصفح، وبيتطلب كل مرة.</p>
   </div>`;
   document.body.append(m);
   const inp = $('#gk'), err = $('#gerr'), ok = $('#gok');
