@@ -1,0 +1,432 @@
+// خادم بدون مكتبات خارجية. تشغيل: node server.js
+// التخزين: Supabase (سحابي دائم). السيرفر بيرفض يشتغل من غير SUPABASE_URL + SUPABASE_KEY
+// إلا لو اتحدد ALLOW_LOCAL_STORAGE=1 (للتشغيل المحلي بس).
+const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
+
+const PORT = process.env.PORT || 3000;
+const CODE = process.env.UPLOAD_CODE || ''; // لو اتحدد: الرفع والحذف يحتاجوا الكود ده
+const SB_URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
+const SB_KEY = process.env.SUPABASE_KEY || '';
+const BUCKET = process.env.SUPABASE_BUCKET || 'files';
+const CLOUD = !!(SB_URL && SB_KEY);
+const MAX = 50 * 1024 * 1024;
+
+// ===== الإشعارات الخارجية (Web Push): محتاجة مفاتيح VAPID في متغيرات البيئة =====
+// VAPID_PUBLIC_KEY (base64url) و VAPID_PRIVATE_KEY (PEM أو base64url) و VAPID_SUBJECT اختياري
+const VAPID_PUB = (process.env.VAPID_PUBLIC_KEY || '').trim();
+const VAPID_PRIV = (process.env.VAPID_PRIVATE_KEY || '').trim();
+const VAPID_SUBJECT = (process.env.VAPID_SUBJECT || 'mailto:noreply@84-material-by-abdo.abasthan.app').trim();
+const PUSH_ON = !!(VAPID_PUB && VAPID_PRIV);
+
+// ===== حماية: ممنوع الوقوع على التخزين المحلي بصمت =====
+// على الاستضافة القرص مؤقت (بيتمسح مع كل إعادة نشر أو سكون)، فلو SUPABASE_URL/SUPABASE_KEY
+// ناقصين كان السيرفر بيشتغل على القرص المحلي والملفات بتضيع. دلوقتي بيقف ويقول السبب.
+const LOCAL_OK = process.env.ALLOW_LOCAL_STORAGE === '1'
+  || process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'dev';
+if (!CLOUD && !LOCAL_OK) {
+  const missing = [!SB_URL && 'SUPABASE_URL', !SB_KEY && 'SUPABASE_KEY'].filter(Boolean).join(' و ');
+  console.error('✗ السيرفر وقف: التخزين السحابي مش متظبط (' + missing + ' ناقص).');
+  console.error('  التشغيل على الاستضافة من غير تخزين سحابي معناه إن الملفات هتضيع مع أول إعادة نشر أو سكون.');
+  console.error('  ظبّط SUPABASE_URL و SUPABASE_KEY في إعدادات الاستضافة.');
+  console.error('  للتشغيل على جهازك بتخزين محلي: ALLOW_LOCAL_STORAGE=1 node server.js');
+  process.exit(1);
+}
+if (!CLOUD) console.warn('⚠ تخزين محلي (ALLOW_LOCAL_STORAGE=1) — الملفات على القرص، للتشغيل المحلي بس.');
+
+const DATA = process.env.DATA_DIR || path.join(__dirname, 'data');
+const LOCAL_DB = path.join(DATA, 'files.json'), LOCAL_UP = path.join(DATA, 'uploads');
+let localFiles = [];
+if (!CLOUD) {
+  fs.mkdirSync(LOCAL_UP, { recursive: true });
+  try { localFiles = JSON.parse(fs.readFileSync(LOCAL_DB, 'utf8')); } catch {}
+}
+const saveLocal = () => fs.writeFileSync(LOCAL_DB, JSON.stringify(localFiles, null, 1));
+
+const SECTIONS = [
+  { id: 'chemistry', ar: 'قسم الكيمياء', en: 'Chemistry', subs: [
+    { id: 'thermodynamics', ar: 'THERMODYNAMICS' },
+    { id: 'organic241', ar: 'ORGANIC 241' },
+    { id: 'safety', ar: 'SAFETY' },
+    { id: 'sp', ar: 'SP' },
+    { id: 'organic245', ar: 'ORGANIC 245' },
+    { id: 'statistics', ar: 'احصاء' }
+  ] },
+  { id: 'biochemistry', ar: 'قسم الكيمياء الحيوية', en: 'Biochemistry', subs: [
+    { id: 'biomolecules', ar: 'Structures & Functions of Biomolecules' },
+    { id: 'protein', ar: 'Protein' }
+  ] },
+  { id: 'physics', ar: 'قسم الفيزياء', en: 'Physics', subs: [
+    { id: 'optics', ar: 'OPTICS' },
+    { id: 'modern-physics', ar: 'MODERN PHYSICS' },
+    { id: 'lab205', ar: 'عملي 205' },
+    { id: 'radiation', ar: 'فيزياء اشعاعية' }
+  ] },
+  { id: 'zoology', ar: 'قسم علم الحيوان', en: 'Zoology', subs: [
+    { id: 'cell-biology', ar: 'CELL BIOLOGY' },
+    { id: 'entomology', ar: 'INTRODUCTION TO ENTOMOLOGY' },
+    { id: 'histology', ar: 'HISTOLOGY' },
+    { id: 'invert-taxonomy', ar: 'بيولوجيا وتصنيف اللافقاريات' },
+    { id: 'invertebrates', ar: 'بيولوجيا اللافقاريات' }
+  ] },
+  { id: 'botany', ar: 'قسم علم النبات', en: 'Botany', subs: [
+    { id: 'micro-basics', ar: 'اساسيات ميكرو' },
+    { id: 'plant-cell', ar: 'خلية نباتية' }
+  ] },
+  { id: 'environment', ar: 'قسم علوم البيئة', en: 'Environmental Science', subs: [
+    { id: 'earth-basics', ar: 'اساسيات ارض' },
+    { id: 'env-intro', ar: 'مقدمة في علوم البيئة' }
+  ] },
+  { id: 'university', ar: 'مواد متطلب الجامعة والحر', en: 'University Requirements', subs: [
+    { id: 'ethics', ar: 'اخلاقيات المهنة' },
+    { id: 'skills', ar: 'مهارات' },
+    { id: 'law-intro', ar: 'مدخل الى القانون' },
+    { id: 'quality-intro', ar: 'مدخل الى الجودة' }
+  ] }
+];
+const TYPES = ['lecture', 'section', 'exam', 'summary', 'other'];
+
+// محتوى الصفحة الرئيسية: المواعيد والإعلانات والروابط (بيتحفظ في Supabase أو على القرص)
+const SITE_PATH = '_site/content.json';
+const LOCAL_SITE = path.join(DATA, 'site.json');
+
+
+const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json; charset=utf-8' };
+// أيقونات التطبيق محفوظة base64 في icons.json وبتتقدّم من نفس السيرفر
+const ICONS = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'icons.json'), 'utf8')); } catch (e) { return {}; } })();
+const json = (res, code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+const authed = req => !CODE || req.headers['x-code'] === CODE;
+
+function validTarget(section, subject) {
+  const s = SECTIONS.find(x => x.id === section);
+  if (!s) return null;
+  const sub = s.subs.find(x => x.id === subject);
+  return sub ? { section: s.id, subject: sub.id } : null;
+}
+
+const cleanText = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, n);
+const cleanUrl = v => { const u = String(v || '').trim().slice(0, 400); return /^(https?:\/\/|mailto:)/i.test(u) ? u : ''; };
+function cleanSite(input) {
+  const src = input && typeof input === 'object' ? input : {};
+  const arr = v => (Array.isArray(v) ? v.slice(0, 80) : []);
+  const out = { exams: [], announcements: [], links: [] };
+  for (const x of arr(src.exams)) {
+    if (!x || typeof x !== 'object') continue;
+    const title = cleanText(x.title, 120), at = cleanText(x.at, 30);
+    if (!title || !/^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2})?$/.test(at)) continue;
+    out.exams.push({ title, at, place: cleanText(x.place, 80) });
+  }
+  for (const x of arr(src.announcements)) {
+    if (!x || typeof x !== 'object') continue;
+    const text = cleanText(x.text, 600);
+    if (!text) continue;
+    out.announcements.push({ text, at: cleanText(x.at, 60), link: cleanUrl(x.link) });
+  }
+  for (const x of arr(src.links)) {
+    if (!x || typeof x !== 'object') continue;
+    const title = cleanText(x.title, 120), url = cleanUrl(x.url);
+    if (!title || !url) continue;
+    out.links.push({ title, url, note: cleanText(x.note, 140) });
+  }
+  out.exams.sort((a, b) => a.at.localeCompare(b.at));
+  return out;
+}
+
+async function readSite() {
+  if (!CLOUD) {
+    try { return cleanSite(JSON.parse(fs.readFileSync(LOCAL_SITE, 'utf8'))); } catch { return cleanSite(null); }
+  }
+  const r = await sb('/storage/v1/object/' + BUCKET + '/' + SITE_PATH + '?cb=' + Date.now());
+  if (r.ok && r.body && typeof r.body === 'object') return cleanSite(r.body);
+  return cleanSite(null);
+}
+
+async function writeSite(data) {
+  const body = JSON.stringify(data);
+  if (!CLOUD) {
+    fs.mkdirSync(DATA, { recursive: true });
+    fs.writeFileSync(LOCAL_SITE, body);
+    return;
+  }
+  const up = await sb('/storage/v1/object/' + BUCKET + '/' + SITE_PATH, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-upsert': 'true', 'cache-control': 'max-age=0, no-store' }, body });
+  if (!up.ok) throw new Error('site_save_failed ' + JSON.stringify(up.body));
+}
+
+// اشتراكات الإشعارات (زي محتوى الصفحة: في Supabase أو على القرص محليًا)
+const SUBS_PATH = '_site/push-subs.json';
+async function readSubs() {
+  if (!CLOUD) {
+    try { const a = JSON.parse(fs.readFileSync(path.join(DATA, 'push-subs.json'), 'utf8')); return Array.isArray(a) ? a : []; } catch { return []; }
+  }
+  const r = await sb('/storage/v1/object/' + BUCKET + '/' + SUBS_PATH + '?cb=' + Date.now());
+  return Array.isArray(r.body) ? r.body : [];
+}
+async function writeSubs(list) {
+  const body = JSON.stringify(list);
+  if (!CLOUD) {
+    fs.mkdirSync(DATA, { recursive: true });
+    fs.writeFileSync(path.join(DATA, 'push-subs.json'), body);
+    return;
+  }
+  const up = await sb('/storage/v1/object/' + BUCKET + '/' + SUBS_PATH, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-upsert': 'true', 'cache-control': 'max-age=0, no-store' }, body });
+  if (!up.ok) throw new Error('subs_save_failed');
+}
+function cleanSub(x) {
+  if (!x || typeof x !== 'object') return null;
+  const endpoint = String(x.endpoint || '').trim().slice(0, 700);
+  const k = (x.keys && typeof x.keys === 'object') ? x.keys : {};
+  const p256dh = String(k.p256dh || '').trim(), auth = String(k.auth || '').trim();
+  if (!/^https:\/\//i.test(endpoint) || !p256dh || !auth) return null;
+  return { endpoint, keys: { p256dh: p256dh.slice(0, 200), auth: auth.slice(0, 100) }, at: new Date().toISOString() };
+}
+// بيتبعت بس للإعلانات والمواعيد. الملفات الجديدة مبتطلعش بره الموقع (بتتحسب في الجرس بس)
+async function pushSend(msg) {
+  if (!PUSH_ON) return { ok: false, reason: 'vapid_missing' };
+  let wp = null;
+  try { wp = require('./push.js'); } catch (e) { console.error('push.js', e.message); return { ok: false, reason: 'sender_missing' }; }
+  const list = await readSubs();
+  if (!list.length) return { ok: true, sent: 0, total: 0 };
+  const payload = JSON.stringify(msg);
+  const alive = [];
+  let sent = 0;
+  for (const sub of list) {
+    try {
+      const r = await wp.send(sub, payload, { publicKey: VAPID_PUB, privateKey: VAPID_PRIV, subject: VAPID_SUBJECT });
+      if (r.status === 404 || r.status === 410) continue;   /* الاشتراك اتشال من المتصفح */
+      alive.push(sub);
+      if (r.ok) sent++;
+      else console.error('push', r.status, r.error);
+    } catch (e) { console.error('push', e.message); alive.push(sub); }
+  }
+  if (alive.length !== list.length) { try { await writeSubs(alive); } catch (e) {} }
+  return { ok: true, sent, total: list.length };
+}
+
+async function sb(p, opts = {}) {
+  const r = await fetch(SB_URL + p, { ...opts, headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, ...(opts.headers || {}) } });
+  const text = await r.text();
+  let body = null; try { body = text ? JSON.parse(text) : null; } catch { body = text; }
+  return { ok: r.ok, status: r.status, body };
+}
+
+const objPath = f => `${f.section}/${f.subject}/${f.id}.pdf`;
+
+async function listFiles() {
+  if (!CLOUD) return localFiles;
+  const r = await sb('/rest/v1/files?select=id,section,subject,type,title,size,created_at&order=created_at.desc&limit=2000');
+  if (!r.ok) throw new Error('list_failed');
+  return r.body.map(row => ({ id: row.id, section: row.section, subject: row.subject, type: row.type, title: row.title, size: row.size, date: row.created_at }));
+}
+
+async function getFile(id) {
+  if (!CLOUD) return localFiles.find(f => f.id === id) || null;
+  const r = await sb(`/rest/v1/files?id=eq.${encodeURIComponent(id)}&select=id,section,subject,type,title,size`);
+  return r.ok && Array.isArray(r.body) && r.body[0] ? r.body[0] : null;
+}
+
+async function putFile(f, buf) {
+  if (!CLOUD) {
+    fs.writeFileSync(path.join(LOCAL_UP, f.id + '.pdf'), buf);
+    localFiles.unshift(f); saveLocal();
+    return;
+  }
+  const up = await sb(`/storage/v1/object/${BUCKET}/${objPath(f)}`, { method: 'POST', headers: { 'Content-Type': 'application/pdf', 'x-upsert': 'false' }, body: buf });
+  if (!up.ok) throw new Error('upload_failed ' + JSON.stringify(up.body));
+  const ins = await sb('/rest/v1/files', { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+    body: JSON.stringify([{ id: f.id, section: f.section, subject: f.subject, type: f.type, title: f.title, size: f.size }]) });
+  if (!ins.ok) { await sb(`/storage/v1/object/${BUCKET}/${objPath(f)}`, { method: 'DELETE' }); throw new Error('db_failed ' + JSON.stringify(ins.body)); }
+}
+
+async function delFile(f) {
+  if (!CLOUD) {
+    try { fs.unlinkSync(path.join(LOCAL_UP, f.id + '.pdf')); } catch {}
+    localFiles = localFiles.filter(x => x.id !== f.id); saveLocal();
+    return;
+  }
+  await sb(`/storage/v1/object/${BUCKET}/${objPath(f)}`, { method: 'DELETE' });
+  await sb(`/rest/v1/files?id=eq.${encodeURIComponent(f.id)}`, { method: 'DELETE' });
+}
+
+function sendFile(req, res, f, download) {
+  const name = encodeURIComponent(f.title + '.pdf');
+  if (CLOUD) {
+    const url = `${SB_URL}/storage/v1/object/public/${BUCKET}/${objPath(f)}` + (download ? `?download=${name}` : '');
+    res.writeHead(302, { Location: url, 'Cache-Control': 'public, max-age=300' });
+    return res.end();
+  }
+  res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': f.size, 'Content-Disposition': `${download ? 'attachment' : 'inline'}; filename*=UTF-8''${name}` });
+  fs.createReadStream(path.join(LOCAL_UP, f.id + '.pdf')).pipe(res);
+}
+
+// ===== رفع على أجزاء: السيرفر الوسيط بيرفض أي طلب أكبر من 1 ميجا، فالملفات الكبيرة بتتبعت قطع =====
+const UPJOBS = new Map();
+const CHUNK_MAX = 1024 * 1024;
+const JOB_TTL = 30 * 60 * 1000;
+setInterval(() => { const now = Date.now(); for (const [k, j] of UPJOBS) if (now - j.at > JOB_TTL) UPJOBS.delete(k); }, 60 * 1000).unref();
+
+function readBody(req, limit) {
+  return new Promise(resolve => {
+    const chunks = []; let n = 0, over = false, done = false;
+    const finish = () => { if (done) return; done = true; resolve(over ? null : Buffer.concat(chunks)); };
+    req.on('data', c => { n += c.length; if (n > limit) { over = true; req.destroy(); } else chunks.push(c); });
+    req.on('end', finish); req.on('aborted', finish); req.on('close', finish);
+  });
+}
+
+async function handle(req, res) {
+  const url = new URL(req.url, 'http://x');
+  const p = decodeURIComponent(url.pathname);
+
+  if (p === '/api/health') return json(res, 200, { ok: true, pid: process.pid, uptime: Math.round(process.uptime()) });
+
+  if (p === '/api/config') return json(res, 200, { needsCode: !!CODE, storage: CLOUD ? 'cloud' : 'local', sections: SECTIONS, types: TYPES });
+
+  if (p === '/api/push/status') return json(res, 200, { enabled: PUSH_ON, key: VAPID_PUB || null });
+
+  if (p === '/api/push/subscribe' && req.method === 'POST') {
+    const buf = await readBody(req, 16384);
+    if (!buf) return json(res, 413, { error: 'البيانات كبيرة' });
+    let body = null;
+    try { body = JSON.parse(buf.toString('utf8')); } catch { return json(res, 400, { error: 'البيانات غلط' }); }
+    const sub = cleanSub(body);
+    if (!sub) return json(res, 400, { error: 'الاشتراك غلط' });
+    try {
+      const list = await readSubs();
+      const next = list.filter(x => x && x.endpoint !== sub.endpoint);
+      next.push(sub);
+      await writeSubs(next.slice(-3000));
+    } catch (e) { console.error(e); return json(res, 502, { error: 'مش قادر أحفظ الاشتراك دلوقتي' }); }
+    return json(res, 200, { ok: true, enabled: PUSH_ON });
+  }
+
+  if (p === '/api/site' && req.method === 'GET') {
+    try { return json(res, 200, await readSite()); } catch (e) { console.error(e); return json(res, 200, cleanSite(null)); }
+  }
+
+  if (p === '/api/site' && req.method === 'POST') {
+    if (!authed(req)) return json(res, 401, { error: 'الكود غلط' });
+    const chunks = []; let n = 0;
+    req.on('data', c => { n += c.length; if (n > 300000) { req.destroy(); } else chunks.push(c); });
+    await new Promise(done => req.on('end', done).on('aborted', done));
+    let body = null;
+    try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return json(res, 400, { error: 'البيانات غلط' }); }
+    const data = cleanSite(body);
+    let prev = null;
+    try { prev = await readSite(); } catch (e) {}
+    try { await writeSite(data); } catch (e) { console.error(e); return json(res, 502, { error: 'مش قادر أحفظ دلوقتي' }); }
+    /* إشعار خارجي للإعلان الجديد أو الميعاد الجديد بس */
+    if (prev) {
+      try {
+        const oldA = new Set((prev.announcements || []).map(a => a.text));
+        const oldE = new Set((prev.exams || []).map(e => e.title + '|' + e.at));
+        const jobs = [];
+        (data.announcements || []).forEach(a => { if (!oldA.has(a.text)) jobs.push({ title: 'إعلان جديد', body: a.text.slice(0, 160), url: '/', tag: 's84-ann' }); });
+        (data.exams || []).forEach(e => {
+          if (oldE.has(e.title + '|' + e.at)) return;
+          const d = new Date(e.at);
+          const when = isNaN(d) ? e.at : d.toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' });
+          jobs.push({ title: 'ميعاد جديد: ' + e.title, body: when + (e.place ? ' · ' + e.place : ''), url: '/', tag: 's84-date' });
+        });
+        for (const j of jobs) await pushSend(j);
+      } catch (e) { console.error('push', e.message); }
+    }
+    return json(res, 200, data);
+  }
+
+
+  if (p === '/api/files' && req.method === 'GET') return json(res, 200, await listFiles());
+
+  if (p === '/api/upload/start' && req.method === 'POST') {
+    if (!authed(req)) return json(res, 401, { error: 'كود الرفع غلط' });
+    const target = validTarget(req.headers['x-section'], req.headers['x-subject']);
+    const type = req.headers['x-type'] || 'other';
+    const title = decodeURIComponent(req.headers['x-title'] || '').trim().slice(0, 150);
+    const size = Number(req.headers['x-size'] || 0);
+    if (!target) return json(res, 400, { error: 'القسم أو المادة غلط' });
+    if (!TYPES.includes(type)) return json(res, 400, { error: 'النوع غلط' });
+    if (!title) return json(res, 400, { error: 'اسم الملف مطلوب' });
+    if (!size || size > MAX) return json(res, 413, { error: 'الملف أكبر من 50 ميجا' });
+    const id = crypto.randomBytes(8).toString('hex');
+    UPJOBS.set(id, { id, section: target.section, subject: target.subject, type, title, size, got: 0, chunks: [], at: Date.now() });
+    return json(res, 200, { id, chunk: CHUNK_MAX });
+  }
+
+  if (p === '/api/upload/chunk' && req.method === 'POST') {
+    if (!authed(req)) return json(res, 401, { error: 'كود الرفع غلط' });
+    const job = UPJOBS.get(String(req.headers['x-id'] || ''));
+    if (!job) return json(res, 404, { error: 'الرفع اتقطع، جرّب تاني' });
+    const buf = await readBody(req, CHUNK_MAX + 65536);
+    if (!buf) return json(res, 413, { error: 'الجزء كبير' });
+    job.got += buf.length; job.at = Date.now();
+    if (job.got > MAX) { UPJOBS.delete(job.id); return json(res, 413, { error: 'الملف أكبر من 50 ميجا' }); }
+    job.chunks.push(buf);
+    return json(res, 200, { got: job.got, size: job.size });
+  }
+
+  if (p === '/api/upload/finish' && req.method === 'POST') {
+    if (!authed(req)) return json(res, 401, { error: 'كود الرفع غلط' });
+    const job = UPJOBS.get(String(req.headers['x-id'] || ''));
+    if (!job) return json(res, 404, { error: 'الرفع اتقطع، جرّب تاني' });
+    UPJOBS.delete(job.id);
+    const buf = Buffer.concat(job.chunks);
+    if (!buf.length) return json(res, 400, { error: 'مفيش ملف' });
+    if (buf.slice(0, 4).toString() !== '%PDF') return json(res, 400, { error: 'لازم الملف يكون PDF' });
+    const f = { id: job.id, section: job.section, subject: job.subject, type: job.type, title: job.title, size: buf.length, date: new Date().toISOString() };
+    try { await putFile(f, buf); } catch (e) { console.error(e); return json(res, 502, { error: 'مش قادر أحفظ الملف دلوقتي' }); }
+    return json(res, 201, f);
+  }
+
+  if (p === '/api/files' && req.method === 'POST') {
+    if (!authed(req)) return json(res, 401, { error: 'كود الرفع غلط' });
+    const target = validTarget(req.headers['x-section'], req.headers['x-subject']);
+    const type = req.headers['x-type'] || 'other';
+    const title = decodeURIComponent(req.headers['x-title'] || '').trim().slice(0, 150);
+    if (!target) return json(res, 400, { error: 'القسم أو المادة غلط' });
+    if (!TYPES.includes(type)) return json(res, 400, { error: 'النوع غلط' });
+    if (!title) return json(res, 400, { error: 'اسم الملف مطلوب' });
+
+    const chunks = []; let n = 0, dead = false;
+    req.on('data', c => { n += c.length; if (n > MAX) { dead = true; json(res, 413, { error: 'الملف أكبر من 50 ميجا' }); req.destroy(); } else chunks.push(c); });
+    await new Promise(done => req.on('end', done).on('aborted', done));
+    if (dead) return;
+    const buf = Buffer.concat(chunks);
+    if (buf.slice(0, 4).toString() !== '%PDF') return json(res, 400, { error: 'لازم الملف يكون PDF' });
+    const f = { id: crypto.randomBytes(8).toString('hex'), section: target.section, subject: target.subject, type, title, size: buf.length, date: new Date().toISOString() };
+    try { await putFile(f, buf); } catch (e) { console.error(e); return json(res, 502, { error: 'مش قادر أحفظ الملف دلوقتي' }); }
+    return json(res, 201, f);
+  }
+
+  const sh = p.match(/^\/f\/([a-f0-9]+)$/);
+  if (sh) {
+    const f = await getFile(sh[1]);
+    if (!f) { res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' }); return res.end('<!doctype html><meta charset="utf-8"><title>مش موجود</title><div style="font-family:Tahoma,sans-serif;direction:rtl;text-align:center;padding:48px;color:#0b3a4a"><h2>الملف مش موجود</h2><p><a href="/" style="color:#1f9d6b">ارجع للرئيسية</a></p></div>'); }
+    return sendFile(req, res, f, false);
+  }
+
+  const m = p.match(/^\/api\/files\/([a-f0-9]+)(\/download)?$/);
+  if (m) {
+    const f = await getFile(m[1]);
+    if (!f) return json(res, 404, { error: 'مش موجود' });
+    if (req.method === 'DELETE') {
+      if (!authed(req)) return json(res, 401, { error: 'كود الحذف غلط' });
+      try { await delFile(f); } catch (e) { console.error(e); return json(res, 502, { error: 'مش قادر أحذف دلوقتي' }); }
+      return json(res, 200, { ok: true });
+    }
+    return sendFile(req, res, f, !!m[2]);
+  }
+
+  const WEB = ['index.html', 'style.css', 'app.js', 'logo.svg', 'manifest.webmanifest', 'sw.js'];
+  const name = p === '/' ? 'index.html' : p.slice(1);
+  if (ICONS[name]) {
+    const buf = Buffer.from(ICONS[name], 'base64');
+    res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': buf.length, 'Cache-Control': 'no-cache' });
+    return res.end(buf);
+  }
+  if (!WEB.includes(name)) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('404'); }
+  const file = path.join(__dirname, name);
+  res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+  fs.createReadStream(file).on('error', () => { if (!res.headersSent) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); } res.end('404'); }).pipe(res);
+}
+
+http.createServer((req, res) => {
+  handle(req, res).catch(e => { console.error(e); if (!res.headersSent) json(res, 500, { error: 'خطأ في السيرفر' }); });
+}).listen(PORT, () => console.log('شغال على http://localhost:' + PORT + (CLOUD ? ' · تخزين سحابي' : ' · تخزين محلي')));
