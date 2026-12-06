@@ -11,6 +11,17 @@ const BUCKET = process.env.SUPABASE_BUCKET || 'files';
 const CLOUD = !!(SB_URL && SB_KEY);
 const MAX = 50 * 1024 * 1024;
 
+// ===== مرفقات الإعلانات: صورة واحدة وصوت واحد لكل إعلان =====
+// الصورة لحد 5 ميجا (JPG أو PNG) والتسجيل لحد 2 ميجا (MP3 أو M4A).
+// الملفات بتتخزن في نفس مكان ملفات الموقع (نفس البكت) تحت _site/media.
+const MEDIA_DIR = '_site/media';
+const MEDIA = {
+  image: { max: 5 * 1024 * 1024, big: 'الصورة أكبر من 5 ميجا' },
+  voice: { max: 2 * 1024 * 1024, big: 'التسجيل أكبر من 2 ميجا' }
+};
+const MEDIA_RE = /^[A-Za-z0-9]+\.(jpg|png|mp3|m4a)$/;
+const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
 // ===== الإشعارات الخارجية (Web Push): محتاجة مفاتيح VAPID في متغيرات البيئة =====
 // VAPID_PUBLIC_KEY (base64url) و VAPID_PRIVATE_KEY (PEM أو base64url) و VAPID_SUBJECT اختياري
 const VAPID_PUB = (process.env.VAPID_PUBLIC_KEY || '').trim();
@@ -106,6 +117,11 @@ function validTarget(section, subject) {
   return sub ? { section: s.id, subject: sub.id } : null;
 }
 
+// مسار المرفق جوه الموقع: /m/<اسم>.jpg — الاسم بس اللي بيتحفظ في المحتوى
+const cleanMedia = v => {
+  const u = String(v == null ? '' : v).trim().slice(0, 80);
+  return /^\/m\/[A-Za-z0-9]+\.(?:jpg|png|mp3|m4a)$/.test(u) ? u : '';
+};
 const cleanText = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, n);
 const cleanUrl = v => { const u = String(v || '').trim().slice(0, 400); return /^(https?:\/\/|mailto:)/i.test(u) ? u : ''; };
 function cleanSite(input) {
@@ -122,7 +138,11 @@ function cleanSite(input) {
     if (!x || typeof x !== 'object') continue;
     const text = cleanText(x.text, 600);
     if (!text) continue;
-    out.announcements.push({ text, at: cleanText(x.at, 60), link: cleanUrl(x.link) });
+    const a = { text, at: cleanText(x.at, 60), link: cleanUrl(x.link) };
+    const img = cleanMedia(x.image), vo = cleanMedia(x.voice);
+    if (img) { a.image = img; a.isize = Math.max(0, Math.min(20 * 1024 * 1024, Math.round(Number(x.isize) || 0))); }
+    if (vo) { a.voice = vo; a.vdur = Math.max(0, Math.min(3600, Math.round(Number(x.vdur) || 0))); }
+    out.announcements.push(a);
   }
   for (const x of arr(src.links)) {
     if (!x || typeof x !== 'object') continue;
@@ -254,6 +274,46 @@ async function sb(p, opts = {}) {
 
 const objPath = f => `${f.section}/${f.subject}/${f.id}.pdf`;
 
+// ===== تخزين مرفقات الإعلانات (نفس بكت الموقع، تحت _site/media) =====
+const mediaObj = n => `${MEDIA_DIR}/${n}`;
+const mediaName = u => { const m = /^\/m\/([A-Za-z0-9]+\.(?:jpg|png|mp3|m4a))$/.exec(String(u || '')); return m ? m[1] : ''; };
+function siteMedia(data) {
+  const set = new Set();
+  for (const a of (data && data.announcements) || []) {
+    for (const k of ['image', 'voice']) { const n = mediaName(a && a[k]); if (n) set.add(n); }
+  }
+  return set;
+}
+// النوع من أول بايتات الملف مش من الاسم
+function sniffMedia(kind, buf) {
+  if (!buf || !buf.length) return '';
+  if (kind === 'image') {
+    if (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+    if (buf.length > 8 && buf.slice(0, 8).equals(PNG_MAGIC)) return 'image/png';
+    return '';
+  }
+  if (buf.slice(0, 3).toString('latin1') === 'ID3') return 'audio/mpeg';
+  if (buf.length > 2 && buf[0] === 0xff && (buf[1] & 0xe0) === 0xe0) return 'audio/mpeg';
+  if (buf.length > 12 && buf.slice(4, 8).toString('latin1') === 'ftyp') return 'audio/mp4';
+  return '';
+}
+const EXT_OF = { 'image/jpeg': 'jpg', 'image/png': 'png', 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a' };
+
+async function putMedia(name, buf, mime) {
+  if (!CLOUD) {
+    fs.mkdirSync(LOCAL_UP, { recursive: true });
+    fs.writeFileSync(path.join(LOCAL_UP, name), buf);
+    return;
+  }
+  const up = await sb(`/storage/v1/object/${BUCKET}/${mediaObj(name)}`, { method: 'POST', headers: { 'Content-Type': mime, 'x-upsert': 'true', 'cache-control': 'public, max-age=31536000' }, body: buf });
+  if (!up.ok) throw new Error('media_save_failed ' + JSON.stringify(up.body));
+}
+async function delMedia(name) {
+  if (!MEDIA_RE.test(String(name || ''))) return;
+  if (!CLOUD) { try { fs.unlinkSync(path.join(LOCAL_UP, name)); } catch (e) {} return; }
+  await sb(`/storage/v1/object/${BUCKET}/${mediaObj(name)}`, { method: 'DELETE' });
+}
+
 async function listFiles() {
   if (!CLOUD) return localFiles;
   const r = await sb('/rest/v1/files?select=id,section,subject,type,title,size,created_at&order=created_at.desc&limit=2000');
@@ -303,9 +363,14 @@ function sendFile(req, res, f, download) {
 
 // ===== رفع على أجزاء: السيرفر الوسيط بيرفض أي طلب أكبر من 1 ميجا، فالملفات الكبيرة بتتبعت قطع =====
 const UPJOBS = new Map();
+const MJOBS = new Map();
 const CHUNK_MAX = 1024 * 1024;
 const JOB_TTL = 30 * 60 * 1000;
-setInterval(() => { const now = Date.now(); for (const [k, j] of UPJOBS) if (now - j.at > JOB_TTL) UPJOBS.delete(k); }, 60 * 1000).unref();
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, j] of UPJOBS) if (now - j.at > JOB_TTL) UPJOBS.delete(k);
+  for (const [k, j] of MJOBS) if (now - j.at > JOB_TTL) MJOBS.delete(k);
+}, 60 * 1000).unref();
 
 function readBody(req, limit) {
   return new Promise(resolve => {
@@ -363,6 +428,11 @@ async function handle(req, res) {
     let prev = null;
     try { prev = await readSite(); } catch (e) {}
     try { await writeSite(data); } catch (e) { console.error(e); return json(res, 502, { error: 'مش قادر أحفظ دلوقتي' }); }
+    /* المرفقات اللي اتشالت من الإعلانات بتتمسح من التخزين (المرفقات بس، مش أي حاجة تانية) */
+    if (prev) {
+      const keep = siteMedia(data);
+      for (const n of siteMedia(prev)) if (!keep.has(n)) delMedia(n).catch(e => console.error('media_del', e.message));
+    }
     /* إشعار خارجي للإعلان الجديد أو الميعاد الجديد بس */
     /* أول مرة (مفيش محتوى قديم) مش إشعارات، دي حالة أساس بنسجلها */
     if (prev && ((prev.announcements || []).length || (prev.exams || []).length)) {
@@ -370,7 +440,7 @@ async function handle(req, res) {
         const oldA = new Set((prev.announcements || []).map(a => a.text));
         const oldE = new Set((prev.exams || []).map(e => e.title + '|' + e.at));
         const jobs = [];
-        (data.announcements || []).forEach(a => { if (!oldA.has(a.text)) jobs.push({ title: 'إعلان جديد', body: a.text.slice(0, 160), url: '/', tag: 's84-ann' }); });
+        (data.announcements || []).forEach(a => { if (!oldA.has(a.text)) jobs.push({ title: 'إعلان جديد', body: a.text.slice(0, 160), url: '/', tag: 's84-ann', image: a.image || '' }); });
         (data.exams || []).forEach(e => {
           if (oldE.has(e.title + '|' + e.at)) return;
           const d = new Date(e.at);
@@ -444,6 +514,60 @@ async function handle(req, res) {
     const f = { id: crypto.randomBytes(8).toString('hex'), section: target.section, subject: target.subject, type, title, size: buf.length, date: new Date().toISOString() };
     try { await putFile(f, buf); } catch (e) { console.error(e); return json(res, 502, { error: 'مش قادر أحفظ الملف دلوقتي' }); }
     return json(res, 201, f);
+  }
+
+  /* ===== مرفقات الإعلانات: رفع على أجزاء (نفس سبب الملفات: السيرفر الوسيط بيرفض أي طلب أكبر من 1 ميجا) ===== */
+  if (p === '/api/media/start' && req.method === 'POST') {
+    if (!authed(req)) return json(res, 401, { error: 'كود الرفع غلط' });
+    const kind = String(req.headers['x-kind'] || '');
+    const spec = MEDIA[kind];
+    if (!spec) return json(res, 400, { error: 'النوع غلط' });
+    const size = Number(req.headers['x-size'] || 0);
+    if (!size) return json(res, 400, { error: 'مفيش ملف' });
+    if (size > spec.max) return json(res, 413, { error: spec.big });
+    const dur = Math.max(0, Math.min(3600, Math.round(Number(req.headers['x-dur'] || 0) || 0)));
+    const id = crypto.randomBytes(8).toString('hex');
+    MJOBS.set(id, { id, kind, size, dur, got: 0, chunks: [], at: Date.now() });
+    return json(res, 200, { id, chunk: CHUNK_MAX });
+  }
+
+  if (p === '/api/media/chunk' && req.method === 'POST') {
+    if (!authed(req)) return json(res, 401, { error: 'كود الرفع غلط' });
+    const job = MJOBS.get(String(req.headers['x-id'] || ''));
+    if (!job) return json(res, 404, { error: 'الرفع اتقطع، جرّب تاني' });
+    const buf = await readBody(req, CHUNK_MAX + 65536);
+    if (!buf) return json(res, 413, { error: 'الجزء كبير' });
+    job.got += buf.length; job.at = Date.now();
+    if (job.got > MEDIA[job.kind].max) { MJOBS.delete(job.id); return json(res, 413, { error: MEDIA[job.kind].big }); }
+    job.chunks.push(buf);
+    return json(res, 200, { got: job.got, size: job.size });
+  }
+
+  if (p === '/api/media/finish' && req.method === 'POST') {
+    if (!authed(req)) return json(res, 401, { error: 'كود الرفع غلط' });
+    const job = MJOBS.get(String(req.headers['x-id'] || ''));
+    if (!job) return json(res, 404, { error: 'الرفع اتقطع، جرّب تاني' });
+    MJOBS.delete(job.id);
+    const buf = Buffer.concat(job.chunks);
+    if (!buf.length) return json(res, 400, { error: 'مفيش ملف' });
+    if (buf.length > MEDIA[job.kind].max) return json(res, 413, { error: MEDIA[job.kind].big });
+    const mime = sniffMedia(job.kind, buf);
+    if (!mime) return json(res, 400, { error: job.kind === 'image' ? 'لازم الصورة تكون JPG أو PNG' : 'لازم التسجيل يكون MP3 أو M4A' });
+    const name = job.id + '.' + EXT_OF[mime];
+    try { await putMedia(name, buf, mime); } catch (e) { console.error(e); return json(res, 502, { error: 'مش قادر أحفظ المرفق دلوقتي' }); }
+    return json(res, 201, { id: job.id, kind: job.kind, mime, size: buf.length, dur: job.dur, url: '/m/' + name });
+  }
+
+  /* المرفقات بتتقدّم من نفس السيرفر: في السحابة تحويل لمكان التخزين، ومحليًا من القرص */
+  const mm = p.match(/^\/m\/([A-Za-z0-9]+\.(jpg|png|mp3|m4a))$/);
+  if (mm) {
+    if (CLOUD) {
+      res.writeHead(302, { Location: `${SB_URL}/storage/v1/object/public/${BUCKET}/${mediaObj(mm[1])}`, 'Cache-Control': 'public, max-age=604800' });
+      return res.end();
+    }
+    const type = { jpg: 'image/jpeg', png: 'image/png', mp3: 'audio/mpeg', m4a: 'audio/mp4' }[mm[2]] || 'application/octet-stream';
+    res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'public, max-age=604800' });
+    return fs.createReadStream(path.join(LOCAL_UP, mm[1])).on('error', () => res.end()).pipe(res);
   }
 
   const sh = p.match(/^\/f\/([a-f0-9]+)$/);
