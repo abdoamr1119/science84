@@ -4,7 +4,8 @@ const LOOK = {
   zoology: { c: '#d9822b', icon: '<ellipse cx="7" cy="10" rx="2" ry="2.7"/><ellipse cx="17" cy="10" rx="2" ry="2.7"/><ellipse cx="11" cy="5.5" rx="1.8" ry="2.4"/><ellipse cx="14" cy="5.5" rx="1.8" ry="2.4"/><path d="M12 12c-3 0-5.5 3-5.5 5.5 0 2 1.7 2.5 3.2 2 1.3-.4 2.3-.4 3.6 0 1.5.5 3.2 0 3.2-2C16.5 15 15 12 12 12z"/>' },
   botany: { c: '#5b9a1f', icon: '<path d="M12 21v-9"/><path d="M12 12C12 7 8 4 4 4c0 5 3 8 8 8z"/><path d="M12 15c0-4 3-7 8-7 0 5-3 7-8 7z"/>' },
   environment: { c: '#0e8f9e', icon: '<path d="M12 21c4-2 7-6 7-11a7 7 0 1 0-14 0c0 5 3 9 7 11z"/><path d="M12 21V8"/><path d="M12 13l4-3M12 16l-4-3"/>' },
-  biochemistry: { c: '#8b5cf6', icon: '<path d="M9 3c0 4 6 6 6 10s-6 6-6 8"/><path d="M15 3c0 4-6 6-6 10s6 6 6 8"/><path d="M9.4 8h5.2M8.4 12h7.2M9.4 16h5.2"/>' }
+  biochemistry: { c: '#8b5cf6', icon: '<path d="M9 3c0 4 6 6 6 10s-6 6-6 8"/><path d="M15 3c0 4-6 6-6 10s6 6 6 8"/><path d="M9.4 8h5.2M8.4 12h7.2M9.4 16h5.2"/>' },
+  university: { c: '#b8446a', icon: '<path d="M2.6 9.2 12 4.6l9.4 4.6-9.4 4.6z"/><path d="M6.4 11.2v4.4c0 1.5 2.5 2.7 5.6 2.7s5.6-1.2 5.6-2.7v-4.4"/><path d="M21.4 9.6v4.6"/>' }
 };
 const ICO = {
   star: '<svg viewBox="0 0 24 24"><path d="m12 3.6 2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.2-4.1 5.8-.8z"/></svg>',
