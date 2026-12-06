@@ -176,6 +176,21 @@ function sendFile(req, res, f, download) {
   fs.createReadStream(path.join(LOCAL_UP, f.id + '.pdf')).pipe(res);
 }
 
+// ===== رفع على أجزاء: السيرفر الوسيط بيرفض أي طلب أكبر من 1 ميجا، فالملفات الكبيرة بتتبعت قطع =====
+const UPJOBS = new Map();
+const CHUNK_MAX = 1024 * 1024;
+const JOB_TTL = 30 * 60 * 1000;
+setInterval(() => { const now = Date.now(); for (const [k, j] of UPJOBS) if (now - j.at > JOB_TTL) UPJOBS.delete(k); }, 60 * 1000).unref();
+
+function readBody(req, limit) {
+  return new Promise(resolve => {
+    const chunks = []; let n = 0, over = false, done = false;
+    const finish = () => { if (done) return; done = true; resolve(over ? null : Buffer.concat(chunks)); };
+    req.on('data', c => { n += c.length; if (n > limit) { over = true; req.destroy(); } else chunks.push(c); });
+    req.on('end', finish); req.on('aborted', finish); req.on('close', finish);
+  });
+}
+
 async function handle(req, res) {
   const url = new URL(req.url, 'http://x');
   const p = decodeURIComponent(url.pathname);
@@ -200,6 +215,46 @@ async function handle(req, res) {
 
 
   if (p === '/api/files' && req.method === 'GET') return json(res, 200, await listFiles());
+
+  if (p === '/api/upload/start' && req.method === 'POST') {
+    if (!authed(req)) return json(res, 401, { error: 'كود الرفع غلط' });
+    const target = validTarget(req.headers['x-section'], req.headers['x-subject']);
+    const type = req.headers['x-type'] || 'other';
+    const title = decodeURIComponent(req.headers['x-title'] || '').trim().slice(0, 150);
+    const size = Number(req.headers['x-size'] || 0);
+    if (!target) return json(res, 400, { error: 'القسم أو المادة غلط' });
+    if (!TYPES.includes(type)) return json(res, 400, { error: 'النوع غلط' });
+    if (!title) return json(res, 400, { error: 'اسم الملف مطلوب' });
+    if (!size || size > MAX) return json(res, 413, { error: 'الملف أكبر من 50 ميجا' });
+    const id = crypto.randomBytes(8).toString('hex');
+    UPJOBS.set(id, { id, section: target.section, subject: target.subject, type, title, size, got: 0, chunks: [], at: Date.now() });
+    return json(res, 200, { id, chunk: CHUNK_MAX });
+  }
+
+  if (p === '/api/upload/chunk' && req.method === 'POST') {
+    if (!authed(req)) return json(res, 401, { error: 'كود الرفع غلط' });
+    const job = UPJOBS.get(String(req.headers['x-id'] || ''));
+    if (!job) return json(res, 404, { error: 'الرفع اتقطع، جرّب تاني' });
+    const buf = await readBody(req, CHUNK_MAX + 65536);
+    if (!buf) return json(res, 413, { error: 'الجزء كبير' });
+    job.got += buf.length; job.at = Date.now();
+    if (job.got > MAX) { UPJOBS.delete(job.id); return json(res, 413, { error: 'الملف أكبر من 50 ميجا' }); }
+    job.chunks.push(buf);
+    return json(res, 200, { got: job.got, size: job.size });
+  }
+
+  if (p === '/api/upload/finish' && req.method === 'POST') {
+    if (!authed(req)) return json(res, 401, { error: 'كود الرفع غلط' });
+    const job = UPJOBS.get(String(req.headers['x-id'] || ''));
+    if (!job) return json(res, 404, { error: 'الرفع اتقطع، جرّب تاني' });
+    UPJOBS.delete(job.id);
+    const buf = Buffer.concat(job.chunks);
+    if (!buf.length) return json(res, 400, { error: 'مفيش ملف' });
+    if (buf.slice(0, 4).toString() !== '%PDF') return json(res, 400, { error: 'لازم الملف يكون PDF' });
+    const f = { id: job.id, section: job.section, subject: job.subject, type: job.type, title: job.title, size: buf.length, date: new Date().toISOString() };
+    try { await putFile(f, buf); } catch (e) { console.error(e); return json(res, 502, { error: 'مش قادر أحفظ الملف دلوقتي' }); }
+    return json(res, 201, f);
+  }
 
   if (p === '/api/files' && req.method === 'POST') {
     if (!authed(req)) return json(res, 401, { error: 'كود الرفع غلط' });
