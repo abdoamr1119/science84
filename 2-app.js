@@ -1,0 +1,302 @@
+const LOOK = {
+  chemistry: { c: '#1f9d6b', icon: '<path d="M9 3h6M10 3v6l-5.5 9.5A2 2 0 0 0 6.2 21h11.6a2 2 0 0 0 1.7-2.5L14 9V3"/><path d="M7.5 15h9"/>' },
+  physics: { c: '#2f6fdb', icon: '<circle cx="12" cy="12" r="1.6"/><ellipse cx="12" cy="12" rx="9" ry="3.6"/><ellipse cx="12" cy="12" rx="9" ry="3.6" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="9" ry="3.6" transform="rotate(120 12 12)"/>' },
+  zoology: { c: '#d9822b', icon: '<ellipse cx="7" cy="10" rx="2" ry="2.7"/><ellipse cx="17" cy="10" rx="2" ry="2.7"/><ellipse cx="11" cy="5.5" rx="1.8" ry="2.4"/><ellipse cx="14" cy="5.5" rx="1.8" ry="2.4"/><path d="M12 12c-3 0-5.5 3-5.5 5.5 0 2 1.7 2.5 3.2 2 1.3-.4 2.3-.4 3.6 0 1.5.5 3.2 0 3.2-2C16.5 15 15 12 12 12z"/>' },
+  botany: { c: '#5b9a1f', icon: '<path d="M12 21v-9"/><path d="M12 12C12 7 8 4 4 4c0 5 3 8 8 8z"/><path d="M12 15c0-4 3-7 8-7 0 5-3 7-8 7z"/>' },
+  environment: { c: '#0e8f9e', icon: '<path d="M12 21c4-2 7-6 7-11a7 7 0 1 0-14 0c0 5 3 9 7 11z"/><path d="M12 21V8"/><path d="M12 13l4-3M12 16l-4-3"/>' },
+  biochemistry: { c: '#8b5cf6', icon: '<path d="M9 3c0 4 6 6 6 10s-6 6-6 8"/><path d="M15 3c0 4-6 6-6 10s6 6 6 8"/><path d="M9.4 8h5.2M8.4 12h7.2M9.4 16h5.2"/>' }
+};
+const TYPES = { lecture: 'محاضرة', section: 'سكشن', exam: 'امتحان', summary: 'ملخص', other: 'أخرى' };
+const $ = s => document.querySelector(s), app = $('#app');
+let files = [], meta = { sections: [], needsCode: false, storage: 'local' }, filter = 'all', query = '';
+let site = { exams: [], announcements: [], links: [] }, tick = null, draft = null, adminCode = '';
+
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const size = b => b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+const date = d => new Date(d).toLocaleDateString('ar-EG', { year: 'numeric', month: 'short', day: 'numeric' });
+const icon = k => `<svg viewBox="0 0 24 24">${(LOOK[k] || LOOK.chemistry).icon}</svg>`;
+const color = k => (LOOK[k] || LOOK.chemistry).c;
+const secById = id => meta.sections.find(s => s.id === id);
+const subName = (sec, sub) => { const s = secById(sec); const x = s && s.subs.find(v => v.id === sub); return x ? x.ar : sub; };
+function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); setTimeout(() => e.classList.remove('on'), 2600); }
+
+async function load() {
+  try {
+    const [f, c] = await Promise.all([fetch('/api/files').then(r => r.json()), fetch('/api/config').then(r => r.json())]);
+    files = Array.isArray(f) ? f : []; meta = c;
+  } catch { toast('مش قادر أحمّل الملفات'); }
+  try {
+    const s = await fetch('/api/site').then(r => r.json());
+    if (s && !Array.isArray(s)) site = { exams: s.exams || [], announcements: s.announcements || [], links: s.links || [] };
+  } catch {}
+  render();
+}
+
+function fileRow(f) {
+  return `<div class="file"><div class="pdf">PDF</div><div class="info">
+    <div class="t">${esc(f.title)}</div>
+    <div class="m"><span class="tag">${TYPES[f.type] || f.type}</span>${esc(subName(f.section, f.subject))} · ${size(f.size)} · ${date(f.date)}</div>
+  </div>
+  <div class="acts"><a class="btn pri" target="_blank" rel="noopener" href="/api/files/${f.id}">فتح</a><a class="btn" href="/api/files/${f.id}/download">تحميل</a><button class="btn del" data-del="${f.id}">حذف</button></div></div>`;
+}
+
+function render() {
+  clearInterval(tick);
+  const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean); // ['s','chemistry','thermo']
+  if (query) return searchView();
+  if (parts[0] === 's' && secById(parts[1])) {
+    if (parts[2]) return subjectView(parts[1], parts[2]);
+    return sectionView(parts[1]);
+  }
+  homeView();
+}
+
+function bindCommon() {
+  document.querySelectorAll('[data-del]').forEach(b => b.onclick = () => del(b.dataset.del));
+  document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { filter = b.dataset.f; render(); });
+  const mg = $('#mg'); if (mg) mg.onclick = openAdmin;
+}
+
+function homeView() {
+  app.style.setProperty('--c', '#0b3b4f');
+  app.innerHTML = `<div class="hero"><h1>أهلاً بدفعة 84</h1><p>كل المحاضرات والسكاشن والامتحانات في مكان واحد. اختار قسمك، وبعدين المادة.</p></div>
+  <div class="grid">${meta.sections.map(s => {
+    const n = files.filter(f => f.section === s.id).length;
+    return `<a class="sec" href="#/s/${s.id}" style="--c:${color(s.id)}"><div class="ic">${icon(s.id)}</div><h2>${esc(s.ar)}</h2><div class="en">${esc(s.en || '')}</div><div class="n">${n} ملف · ${s.subs.length} مادة</div></a>`;
+  }).join('')}</div>
+  ${datesBlock()}${annBlock()}${linksBlock()}
+  <div class="manage"><button class="btn" id="mg">${BLK_ICONS.gear} إدارة المحتوى</button></div>`;
+  bindCommon();
+  startCountdown();
+}
+
+function sectionView(id) {
+  const s = secById(id), c = color(id);
+  app.style.setProperty('--c', c);
+  app.innerHTML = `<div class="crumb"><a href="#/">الرئيسية</a> / ${esc(s.ar)}</div>
+  <div class="head" style="--c:${c}"><div class="ic">${icon(id)}</div><div><h1>${esc(s.ar)}</h1><div class="sm">${esc(s.en || '')} · ${s.subs.length} مادة</div></div></div>
+  <div class="grid subs">${s.subs.map(sub => {
+    const n = files.filter(f => f.section === id && f.subject === sub.id).length;
+    return `<a class="sec sub" href="#/s/${id}/${sub.id}" style="--c:${c}"><h2>${esc(sub.ar)}</h2><div class="n">${n} ملف</div></a>`;
+  }).join('')}</div>`;
+}
+
+function subjectView(id, subId) {
+  const s = secById(id), sub = s.subs.find(x => x.id === subId);
+  if (!sub) return sectionView(id);
+  const c = color(id), all = files.filter(f => f.section === id && f.subject === subId);
+  const list = all.filter(f => filter === 'all' || f.type === filter);
+  app.style.setProperty('--c', c);
+  app.innerHTML = `<div class="crumb"><a href="#/">الرئيسية</a> / <a href="#/s/${id}">${esc(s.ar)}</a> / ${esc(sub.ar)}</div>
+  <div class="head" style="--c:${c}"><div class="ic">${icon(id)}</div><div><h1>${esc(sub.ar)}</h1><div class="sm">${esc(s.ar)} · ${all.length} ملف</div></div></div>
+  <div class="drop" id="drop" style="--c:${c}"><b>ارفع ملف PDF</b><small>اسحب الملف هنا أو اضغط للاختيار · حتى 50 ميجا</small><input id="pick" type="file" accept="application/pdf" multiple hidden></div>
+  <div class="chips">${['all', ...Object.keys(TYPES)].map(t => `<button class="chip ${filter === t ? 'on' : ''}" data-f="${t}">${t === 'all' ? 'الكل' : TYPES[t]}</button>`).join('')}</div>
+  <div class="list">${list.map(fileRow).join('') || '<div class="empty">مفيش ملفات في المادة دي لسه</div>'}</div>`;
+  const d = $('#drop'), p = $('#pick');
+  d.onclick = () => p.click(); p.onchange = () => ask([...p.files], id, subId);
+  d.ondragover = e => { e.preventDefault(); d.classList.add('over'); };
+  d.ondragleave = () => d.classList.remove('over');
+  d.ondrop = e => { e.preventDefault(); d.classList.remove('over'); ask([...e.dataTransfer.files], id, subId); };
+  bindCommon();
+}
+
+function searchView() {
+  const r = files.filter(f => f.title.toLowerCase().includes(query) || subName(f.section, f.subject).toLowerCase().includes(query));
+  app.innerHTML = `<div class="crumb"><a href="#/">الرئيسية</a> / نتائج البحث</div>
+  <h3>نتائج البحث (${r.length})</h3><div class="list">${r.map(fileRow).join('') || '<div class="empty">مفيش نتائج</div>'}</div>`;
+  bindCommon();
+}
+
+/* الرفع: الملفات الصغيرة طلب واحد، والكبيرة بتتبعت قطع عشان حد السيرفر الوسيط 1 ميجا */
+const CHUNK = 800000;
+async function errText(r) {
+  const t = await r.text().catch(() => '');
+  try { const j = JSON.parse(t); if (j && j.error) return j.error; } catch {}
+  if (r.status === 413) return 'الملف كبير على السيرفر';
+  if (r.status === 401) return 'كود الرفع غلط';
+  return 'فشل الرفع';
+}
+async function upFile(f, m, onProg) {
+  const h = { 'x-section': m.section, 'x-subject': m.subject, 'x-type': m.type, 'x-title': encodeURIComponent(m.title), 'x-code': m.code };
+  if (f.size <= CHUNK) {
+    const r = await fetch('/api/files', { method: 'POST', headers: h, body: f });
+    if (!r.ok) throw new Error(await errText(r));
+    return;
+  }
+  const s = await fetch('/api/upload/start', { method: 'POST', headers: { ...h, 'x-size': String(f.size) } });
+  if (!s.ok) throw new Error(await errText(s));
+  const { id } = await s.json();
+  for (let off = 0; off < f.size; off += CHUNK) {
+    const part = f.slice(off, Math.min(off + CHUNK, f.size));
+    let ok = false, last = '';
+    for (let t = 0; t < 3 && !ok; t++) {
+      const r = await fetch('/api/upload/chunk', { method: 'POST', headers: { 'x-id': id, 'x-code': m.code, 'Content-Type': 'application/octet-stream' }, body: part });
+      if (r.ok) ok = true; else last = await errText(r);
+    }
+    if (!ok) throw new Error(last || 'فشل الرفع');
+    onProg && onProg(Math.min(off + CHUNK, f.size), f.size);
+  }
+  const fin = await fetch('/api/upload/finish', { method: 'POST', headers: { 'x-id': id, 'x-code': m.code } });
+  if (!fin.ok) throw new Error(await errText(fin));
+}
+
+function ask(fs, section, subject) {
+  fs = fs.filter(f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name));
+  if (!fs.length) return toast('PDF بس من فضلك');
+  const big = fs.filter(f => f.size > 50 * 1024 * 1024);
+  if (big.length) return toast('الحد الأقصى 50 ميجا للملف الواحد');
+  const m = document.createElement('div'); m.className = 'modal';
+  m.innerHTML = `<div class="box"><h3>رفع ${fs.length} ملف</h3>
+  <div class="sm" style="color:var(--muted)">${esc(subName(section, subject))}</div>
+  ${fs.length === 1 ? `<label>اسم الملف</label><input id="mt" value="${esc(fs[0].name.replace(/\.pdf$/i, ''))}">` : '<div style="color:var(--muted);margin-top:8px">هتتسمى بأسماء ملفاتها</div>'}
+  <label>النوع</label><select id="my">${Object.entries(TYPES).map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>
+  ${meta.needsCode ? '<label>كود الرفع</label><input id="mc" type="password" autocomplete="off">' : ''}
+  <div class="row"><button class="btn pri" id="ok">رفع</button><button class="btn" id="no">إلغاء</button></div></div>`;
+  document.body.append(m);
+  $('#no').onclick = () => m.remove();
+  const btn = $('#ok');
+  btn.onclick = async () => {
+    const type = $('#my').value, code = $('#mc') ? $('#mc').value : '';
+    btn.disabled = true; btn.textContent = 'بيترفع...';
+    let bad = '';
+    for (let i = 0; i < fs.length; i++) {
+      const f = fs[i];
+      const title = fs.length === 1 ? ($('#mt').value.trim() || f.name) : f.name.replace(/\.pdf$/i, '');
+      const label = fs.length > 1 ? `بيترفع ${i + 1}/${fs.length}` : 'بيترفع';
+      btn.textContent = label;
+      try {
+        await upFile(f, { section, subject, type, title, code }, (done, total) => {
+          btn.textContent = total > CHUNK ? `${label} · ${Math.round(done / total * 100)}%` : label;
+        });
+      } catch (e) { bad = e.message || 'فشل الرفع'; break; }
+    }
+    m.remove();
+    if (bad) return toast(bad);
+    await load(); toast('تم الرفع ✅');
+  };
+}
+
+async function del(id) {
+  if (!confirm('متأكد إنك عايز تحذف الملف ده؟')) return;
+  const code = meta.needsCode ? prompt('كود الحذف') : '';
+  const r = await fetch('/api/files/' + id, { method: 'DELETE', headers: { 'x-code': code || '' } });
+  if (!r.ok) return toast((await r.json().catch(() => ({}))).error || 'مش قادر أحذف');
+  await load(); toast('اتحذف');
+}
+
+
+/* ===== المواعيد المهمة · الإعلانات · الروابط ===== */
+const BLK_ICONS = {
+  cal: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>',
+  bell: '<svg viewBox="0 0 24 24"><path d="M3 11v2a1 1 0 0 0 1 1h3l7 4V6L7 10H4a1 1 0 0 0-1 1z"/><path d="M18 9a4 4 0 0 1 0 6"/></svg>',
+  link: '<svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/></svg>',
+  gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>'
+};
+function parseAt(s) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?$/.exec(String(s || '').trim());
+  if (!m) return NaN;
+  return new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)).getTime();
+}
+const dayName = t => new Date(t).toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' });
+const clock = t => new Date(t).toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' });
+const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
+function leftText(ms) {
+  if (ms <= 0) return 'بدأ';
+  const d = Math.floor(ms / 86400000), h = Math.floor(ms / 3600000) % 24, mi = Math.floor(ms / 60000) % 60, se = Math.floor(ms / 1000) % 60;
+  if (d > 0) return `${d} يوم · ${h} ساعة · ${mi} دقيقة`;
+  if (h > 0) return `${h} ساعة · ${mi} دقيقة · ${se} ثانية`;
+  return `${mi} دقيقة · ${se} ثانية`;
+}
+function startCountdown() {
+  clearInterval(tick);
+  const el = $('#cdnum'); if (!el) return;
+  const target = +el.dataset.cd;
+  const upd = () => { el.textContent = leftText(target - Date.now()); };
+  upd(); tick = setInterval(upd, 1000);
+}
+function datesBlock() {
+  const now = Date.now();
+  const up = site.exams.filter(x => parseAt(x.at) > now).sort((a, b) => parseAt(a.at) - parseAt(b.at));
+  const past = site.exams.filter(x => parseAt(x.at) <= now).sort((a, b) => parseAt(b.at) - parseAt(a.at));
+  const ex = up.concat(past), next = up[0];
+  const cd = next ? `<div class="cd"><div class="cdtxt"><div class="cdl">باقي على</div><b>${esc(next.title)}</b><div class="cds">${dayName(parseAt(next.at))}${/T/.test(next.at) ? ' · ' + clock(parseAt(next.at)) : ''}</div></div><div id="cdnum" class="cdnum" data-cd="${parseAt(next.at)}"></div></div>` : '';
+  const rows = ex.map(x => {
+    const t = parseAt(x.at), past = t <= now, dd = Math.ceil((t - now) / 86400000);
+    return `<div class="drow${past ? ' past' : ''}"><div class="dt"><b>${esc(x.title)}</b>${x.place ? `<small>${esc(x.place)}</small>` : ''}</div><div class="dd">${dayName(t)}${/T/.test(x.at) ? ' · ' + clock(t) : ''}</div><div class="dn">${past ? 'انتهى' : dd <= 0 ? 'النهاردة' : 'باقي ' + dd + ' يوم'}</div></div>`;
+  }).join('');
+  return `<section class="blk"><div class="bh"><span class="bi">${BLK_ICONS.cal}</span><h3>جداول الامتحانات والمواعيد المهمة</h3></div>${cd}${rows ? `<div class="dates">${rows}</div>` : '<div class="empty sm">لسه مفيش مواعيد مضافة</div>'}</section>`;
+}
+function annBlock() {
+  const list = site.announcements.map(a => `<div class="ann"><div class="atx">${esc(a.text)}</div>${(a.at || a.link) ? `<div class="am">${esc(a.at || '')}${a.link ? ` <a href="${esc(a.link)}" target="_blank" rel="noopener">التفاصيل ↗</a>` : ''}</div>` : ''}</div>`).join('');
+  return `<section class="blk"><div class="bh"><span class="bi">${BLK_ICONS.bell}</span><h3>إعلانات مهمة</h3></div>${list ? `<div class="anns">${list}</div>` : '<div class="empty sm">لسه مفيش إعلانات</div>'}</section>`;
+}
+function linksBlock() {
+  const list = site.links.map(l => `<a class="lk" href="${esc(l.url)}" target="_blank" rel="noopener"><b>${esc(l.title)}</b><small>${esc(l.note || hostOf(l.url))}</small></a>`).join('');
+  return `<section class="blk"><div class="bh"><span class="bi">${BLK_ICONS.link}</span><h3>روابط مهمة</h3></div>${list ? `<div class="lks">${list}</div>` : '<div class="empty sm">لسه مفيش روابط مضافة</div>'}</section>`;
+}
+
+function openAdmin() {
+  const m = document.createElement('div'); m.className = 'modal'; m.id = 'admin';
+  m.innerHTML = `<div class="box"><h3>إدارة المحتوى</h3><p class="sm" style="color:var(--muted)">المواعيد والإعلانات والروابط بتتعدل من هنا. اكتب كود الرفع.</p>
+  <label>الكود</label><input id="ak" type="password" autocomplete="off">
+  <div class="row"><button class="btn pri" id="aok">دخول</button><button class="btn" id="ano">إلغاء</button></div></div>`;
+  document.body.append(m);
+  $('#ano').onclick = () => m.remove();
+  const go = async () => {
+    adminCode = $('#ak').value.trim();
+    if (!adminCode) return toast('اكتب الكود');
+    const r = await fetch('/api/site', { method: 'POST', headers: { 'x-code': adminCode, 'Content-Type': 'application/json' }, body: JSON.stringify(site) });
+    if (!r.ok) return toast((await r.json().catch(() => ({}))).error || 'الكود غلط');
+    m.remove(); draft = JSON.parse(JSON.stringify(site)); editorModal();
+  };
+  $('#aok').onclick = go;
+  $('#ak').onkeydown = e => { if (e.key === 'Enter') go(); };
+}
+
+function editorHTML() {
+  const ex = draft.exams.map((x, i) => `<div class="erow"><input data-k="exams" data-i="${i}" data-f="title" value="${esc(x.title)}" placeholder="اسم المادة أو الموعد"><input data-k="exams" data-i="${i}" data-f="at" type="datetime-local" value="${esc(x.at)}"><input data-k="exams" data-i="${i}" data-f="place" value="${esc(x.place || '')}" placeholder="المكان (اختياري)"><button class="x" data-rm="exams" data-i="${i}" title="حذف">✕</button></div>`).join('');
+  const an = draft.announcements.map((a, i) => `<div class="erow"><textarea data-k="announcements" data-i="${i}" data-f="text" rows="2" placeholder="نص الإعلان">${esc(a.text)}</textarea><input data-k="announcements" data-i="${i}" data-f="at" value="${esc(a.at || '')}" placeholder="التاريخ (اختياري)"><input data-k="announcements" data-i="${i}" data-f="link" value="${esc(a.link || '')}" placeholder="رابط (اختياري)" dir="ltr"><button class="x" data-rm="announcements" data-i="${i}" title="حذف">✕</button></div>`).join('');
+  const lk = draft.links.map((l, i) => `<div class="erow"><input data-k="links" data-i="${i}" data-f="title" value="${esc(l.title)}" placeholder="اسم الرابط"><input data-k="links" data-i="${i}" data-f="url" value="${esc(l.url)}" placeholder="https://..." dir="ltr"><input data-k="links" data-i="${i}" data-f="note" value="${esc(l.note || '')}" placeholder="وصف قصير (اختياري)"><button class="x" data-rm="links" data-i="${i}" title="حذف">✕</button></div>`).join('');
+  return `<div class="eg"><h4>المواعيد والامتحانات</h4>${ex}<button class="btn add" data-add="exams">+ موعد</button></div>
+  <div class="eg"><h4>الإعلانات</h4>${an}<button class="btn add" data-add="announcements">+ إعلان</button></div>
+  <div class="eg"><h4>الروابط</h4>${lk}<button class="btn add" data-add="links">+ رابط</button></div>`;
+}
+
+function bindEd(draw) {
+  document.querySelectorAll('#ed [data-k]').forEach(el => el.oninput = () => { draft[el.dataset.k][+el.dataset.i][el.dataset.f] = el.value; });
+  document.querySelectorAll('#ed [data-rm]').forEach(b => b.onclick = () => { draft[b.dataset.rm].splice(+b.dataset.i, 1); draw(); });
+  document.querySelectorAll('#ed [data-add]').forEach(b => b.onclick = () => {
+    const k = b.dataset.add;
+    draft[k].push(k === 'exams' ? { title: '', at: '', place: '' } : k === 'announcements' ? { text: '', at: '', link: '' } : { title: '', url: '', note: '' });
+    draw();
+  });
+}
+
+function editorModal() {
+  const m = document.createElement('div'); m.className = 'modal'; m.id = 'admin';
+  m.innerHTML = `<div class="box wide"><h3>إدارة المحتوى</h3><div id="ed"></div>
+  <div class="row"><button class="btn pri" id="sv">حفظ</button><button class="btn" id="cx">إغلاق</button></div></div>`;
+  document.body.append(m);
+  const draw = () => { $('#ed').innerHTML = editorHTML(); bindEd(draw); };
+  draw();
+  $('#cx').onclick = () => m.remove();
+  $('#sv').onclick = saveSite;
+}
+
+async function saveSite() {
+  for (const x of draft.exams) if (!x.title.trim() || !x.at) return toast('كمّل اسم الموعد وتاريخه');
+  for (const a of draft.announcements) if (!a.text.trim()) return toast('في إعلان فاضي');
+  for (const l of draft.links) { if (!l.title.trim()) return toast('في رابط من غير اسم'); if (!/^https?:\/\//i.test(l.url.trim())) return toast('الرابط لازم يبدأ بـ https://'); }
+  const btn = $('#sv'); if (btn) { btn.disabled = true; btn.textContent = 'بيتحفظ...'; }
+  const r = await fetch('/api/site', { method: 'POST', headers: { 'x-code': adminCode, 'Content-Type': 'application/json' }, body: JSON.stringify(draft) });
+  if (btn) { btn.disabled = false; btn.textContent = 'حفظ'; }
+  if (!r.ok) return toast((await r.json().catch(() => ({}))).error || 'مش قادر أحفظ');
+  const saved = await r.json();
+  site = { exams: saved.exams || [], announcements: saved.announcements || [], links: saved.links || [] };
+  const m = $('#admin'); if (m) m.remove();
+  render(); toast('اتحفظ ✅');
+}
+
+$('#q').oninput = e => { query = e.target.value.trim().toLowerCase(); render(); };
+addEventListener('hashchange', () => { filter = 'all'; render(); scrollTo(0, 0); });
+load();
