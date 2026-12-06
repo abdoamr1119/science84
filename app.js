@@ -432,6 +432,41 @@ load();
 
   setTimeout(() => {
     let seen = false; try { seen = !!localStorage.getItem(KEY); } catch (e) {}
+    if (window.welShown) return;   /* شاشة الترحيب ظهرت في الزيارة دي، مش هنفتح الاتنين ورا بعض */
     if (!standalone && !seen && (evt || ios) && matchMedia('(max-width:820px)').matches) open();
   }, 2600);
+})();
+
+/* ===== شاشة الترحيب: أول زيارة بس ===== */
+(function () {
+  const KEY = 'wel84', d = document.getElementById('wel');
+  if (!d) return;
+  let seen = false; try { seen = !!localStorage.getItem(KEY); } catch (e) {}
+  if (seen) return;
+  let open = false, last = null;
+  function shut() {
+    if (!open) return;
+    open = false;
+    d.classList.remove('on');
+    document.body.classList.remove('wel-open');
+    try { localStorage.setItem(KEY, '1'); } catch (e) {}
+    if (last && last.focus) { try { last.focus({ preventScroll: true }); } catch (e) {} }
+  }
+  function show() {
+    if (open) return;
+    open = true;
+    window.welShown = true;
+    try { localStorage.setItem(KEY, '1'); } catch (e) {}   /* بيتسجل أول ما تظهر، فمش هتظهر تاني في المتصفح ده */
+    last = document.activeElement;
+    d.classList.add('on');
+    document.body.classList.add('wel-open');
+    const card = d.querySelector('.welcard');
+    if (card) { try { card.focus({ preventScroll: true }); } catch (e) {} }
+  }
+  const x = d.querySelector('#welX'), go = d.querySelector('#welGo');
+  if (x) x.addEventListener('click', shut);
+  if (go) go.addEventListener('click', shut);
+  d.addEventListener('click', e => { if (e.target === d) shut(); });
+  addEventListener('keydown', e => { if (e.key === 'Escape' || e.key === 'Esc') shut(); });
+  setTimeout(show, 400);
 })();
