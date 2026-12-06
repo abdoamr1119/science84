@@ -107,9 +107,44 @@ function searchView() {
   bindCommon();
 }
 
+/* الرفع: الملفات الصغيرة طلب واحد، والكبيرة بتتبعت قطع عشان حد السيرفر الوسيط 1 ميجا */
+const CHUNK = 800000;
+async function errText(r) {
+  const t = await r.text().catch(() => '');
+  try { const j = JSON.parse(t); if (j && j.error) return j.error; } catch {}
+  if (r.status === 413) return 'الملف كبير على السيرفر';
+  if (r.status === 401) return 'كود الرفع غلط';
+  return 'فشل الرفع';
+}
+async function upFile(f, m, onProg) {
+  const h = { 'x-section': m.section, 'x-subject': m.subject, 'x-type': m.type, 'x-title': encodeURIComponent(m.title), 'x-code': m.code };
+  if (f.size <= CHUNK) {
+    const r = await fetch('/api/files', { method: 'POST', headers: h, body: f });
+    if (!r.ok) throw new Error(await errText(r));
+    return;
+  }
+  const s = await fetch('/api/upload/start', { method: 'POST', headers: { ...h, 'x-size': String(f.size) } });
+  if (!s.ok) throw new Error(await errText(s));
+  const { id } = await s.json();
+  for (let off = 0; off < f.size; off += CHUNK) {
+    const part = f.slice(off, Math.min(off + CHUNK, f.size));
+    let ok = false, last = '';
+    for (let t = 0; t < 3 && !ok; t++) {
+      const r = await fetch('/api/upload/chunk', { method: 'POST', headers: { 'x-id': id, 'x-code': m.code, 'Content-Type': 'application/octet-stream' }, body: part });
+      if (r.ok) ok = true; else last = await errText(r);
+    }
+    if (!ok) throw new Error(last || 'فشل الرفع');
+    onProg && onProg(Math.min(off + CHUNK, f.size), f.size);
+  }
+  const fin = await fetch('/api/upload/finish', { method: 'POST', headers: { 'x-id': id, 'x-code': m.code } });
+  if (!fin.ok) throw new Error(await errText(fin));
+}
+
 function ask(fs, section, subject) {
   fs = fs.filter(f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name));
   if (!fs.length) return toast('PDF بس من فضلك');
+  const big = fs.filter(f => f.size > 50 * 1024 * 1024);
+  if (big.length) return toast('الحد الأقصى 50 ميجا للملف الواحد');
   const m = document.createElement('div'); m.className = 'modal';
   m.innerHTML = `<div class="box"><h3>رفع ${fs.length} ملف</h3>
   <div class="sm" style="color:var(--muted)">${esc(subName(section, subject))}</div>
@@ -119,14 +154,21 @@ function ask(fs, section, subject) {
   <div class="row"><button class="btn pri" id="ok">رفع</button><button class="btn" id="no">إلغاء</button></div></div>`;
   document.body.append(m);
   $('#no').onclick = () => m.remove();
-  $('#ok').onclick = async () => {
+  const btn = $('#ok');
+  btn.onclick = async () => {
     const type = $('#my').value, code = $('#mc') ? $('#mc').value : '';
-    $('#ok').disabled = true; $('#ok').textContent = 'بيترفع...';
+    btn.disabled = true; btn.textContent = 'بيترفع...';
     let bad = '';
-    for (const f of fs) {
+    for (let i = 0; i < fs.length; i++) {
+      const f = fs[i];
       const title = fs.length === 1 ? ($('#mt').value.trim() || f.name) : f.name.replace(/\.pdf$/i, '');
-      const r = await fetch('/api/files', { method: 'POST', headers: { 'x-section': section, 'x-subject': subject, 'x-type': type, 'x-title': encodeURIComponent(title), 'x-code': code }, body: f });
-      if (!r.ok) { bad = (await r.json().catch(() => ({}))).error || 'فشل الرفع'; break; }
+      const label = fs.length > 1 ? `بيترفع ${i + 1}/${fs.length}` : 'بيترفع';
+      btn.textContent = label;
+      try {
+        await upFile(f, { section, subject, type, title, code }, (done, total) => {
+          btn.textContent = total > CHUNK ? `${label} · ${Math.round(done / total * 100)}%` : label;
+        });
+      } catch (e) { bad = e.message || 'فشل الرفع'; break; }
     }
     m.remove();
     if (bad) return toast(bad);
