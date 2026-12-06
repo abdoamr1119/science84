@@ -1,6 +1,6 @@
 /* service worker · علوم إسكندرية دفعة 84 */
-const CACHE = 's84-v12';
-const SHELL = ['/', '/index.html', '/style.css?v=12', '/app.js?v=12', '/logo.svg', '/manifest.webmanifest', '/icon-192.png'];
+const CACHE = 's84-v13';
+const SHELL = ['/', '/index.html', '/style.css?v=13', '/app.js?v=13', '/logo.svg', '/manifest.webmanifest', '/icon-192.png'];
 
 self.addEventListener('install', e => {
   self.skipWaiting();
@@ -41,4 +41,35 @@ self.addEventListener('fetch', e => {
       return hit || net;
     })
   );
+});
+
+/* ===== الإشعارات الخارجية: إعلان جديد أو ميعاد جديد بس ===== */
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (err) { try { d = { body: e.data.text() }; } catch (e2) {} }
+  const title = d.title || 'علوم إسكندرية · دفعة 84';
+  const body = d.body || 'فيه جديد على الموقع';
+  e.waitUntil(self.registration.showNotification(title, {
+    body: body,
+    icon: '/icon-192.png',
+    badge: '/icon-192.png',
+    dir: 'rtl',
+    lang: 'ar',
+    tag: d.tag || 's84',
+    data: { url: d.url || '/' }
+  }));
+});
+
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || '/';
+  e.waitUntil((async () => {
+    const list = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const c of list) {
+      if ('focus' in c) {
+        try { await c.focus(); if ('navigate' in c && url) await c.navigate(url); return; } catch (err) {}
+      }
+    }
+    if (clients.openWindow) await clients.openWindow(url);
+  })());
 });
