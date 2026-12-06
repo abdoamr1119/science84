@@ -56,8 +56,10 @@ function fileRow(f) {
 function render() {
   clearInterval(tick);
   syncFav();
+  notiSync();
   const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean); // ['s','chemistry','thermo']
   if (parts[0] === 'fav') return favoritesView();
+  if (parts[0] === 'notifs') return notifsView();
   if (query) return searchView();
   if (parts[0] === 's' && secById(parts[1])) {
     if (parts[2]) return subjectView(parts[1], parts[2]);
@@ -418,7 +420,12 @@ load();
     return d;
   }
   function open() { build().classList.add('on'); }
-  function close() { const d = document.getElementById('inst'); if (d) d.classList.remove('on'); try { localStorage.setItem(KEY, '1'); } catch (e) {} }
+  function close() {
+    const d = document.getElementById('inst'); if (d) d.classList.remove('on');
+    try { localStorage.setItem(KEY, '1'); } catch (e) {}
+    /* الإشعارات بتيجي آخر خطوة، بعد التثبيت، فمش بيتزاحموا */
+    if (window.pushAskSoon) setTimeout(window.pushAskSoon, 400);
+  }
   window.openInstall = open;
 
   function sync() {
@@ -436,11 +443,15 @@ load();
     return !standalone && !seen && !!(evt || ios) && matchMedia('(max-width:820px)').matches;
   }
   /* بتتنادى بعد شاشة الترحيب: نفس الزيارة، وورا بعضها مش مع بعض */
-  window.instAfterWelcome = function () { if (canAsk()) open(); };
+  window.instAfterWelcome = function () {
+    if (canAsk()) open();
+    else if (window.pushAskSoon) window.pushAskSoon();
+  };
 
   setTimeout(() => {
     if (window.welShown) return;   /* الترحيب ظهر في الزيارة دي، ورسالة التثبيت بتيجي بعده من زرار «يلا نبدأ» */
     if (canAsk()) open();
+    else if (window.pushAskSoon) window.pushAskSoon();
   }, 2600);
 })();
 
@@ -480,4 +491,229 @@ load();
   d.addEventListener('click', e => { if (e.target === d) shut(); });
   addEventListener('keydown', e => { if (e.key === 'Escape' || e.key === 'Esc') shut(); });
   setTimeout(show, 400);
+})();
+
+/* ===== الإشعارات: الجرس + القائمة (إعلانات · ملفات جديدة · مواعيد) ===== */
+const NKEY = 'notif84', NMAX = 8;
+let nSeen = new Set(), nBase = false, nOpenNow = false;
+try { const o = JSON.parse(localStorage.getItem(NKEY) || 'null'); if (o && Array.isArray(o.seen)) { nSeen = new Set(o.seen); nBase = !!o.base; } } catch (e) {}
+const nSave = () => { try { localStorage.setItem(NKEY, JSON.stringify({ base: true, seen: [...nSeen].slice(-500) })); } catch (e) {} };
+const nHash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+const NICON = {
+  ann: '<svg viewBox="0 0 24 24"><path d="M3 11v2a1 1 0 0 0 1 1h3l7 4V6L7 10H4a1 1 0 0 0-1 1z"/><path d="M18 9a4 4 0 0 1 0 6"/></svg>',
+  file: '<svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>',
+  date: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>'
+};
+/* «7/12» أو «7/12/2026» اللي بيتكتب في الإعلان */
+function nAnnTime(s) {
+  const m = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?$/.exec(String(s || '').trim());
+  if (!m) return 0;
+  const y = m[3] ? (+m[3] < 100 ? 2000 + +m[3] : +m[3]) : new Date().getFullYear();
+  const t = new Date(y, +m[2] - 1, +m[1]).getTime();
+  return isNaN(t) ? 0 : t;
+}
+function nRel(ms) {
+  if (!ms) return '';
+  const d = new Date(ms), now = new Date();
+  const day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const dd = Math.round((day(now) - day(d)) / 86400000);
+  const clk = d.toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' });
+  if (dd <= 0) return 'النهاردة · ' + clk;
+  if (dd === 1) return 'امبارح · ' + clk;
+  if (dd === 2) return 'من يومين';
+  if (dd <= 10) return 'من ' + dd + ' أيام';
+  return d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' });
+}
+function notiItems() {
+  const out = [], now = Date.now();
+  (site.exams || []).forEach(x => {
+    const t = parseAt(x.at);
+    if (!t || t < now - 3 * 86400000) return;          /* المواعيد اللي عدت من 3 أيام مش إشعار */
+    const dd = Math.ceil((t - now) / 86400000);
+    out.push({
+      id: 'd' + nHash(x.title + '|' + x.at), kind: 'date',
+      title: 'ميعاد قريب: ' + x.title,
+      body: dayName(t) + (/T/.test(x.at) ? ' · ' + clock(t) : '') + (x.place ? ' · ' + x.place : ''),
+      meta: t <= now ? 'النهاردة' : dd <= 1 ? 'باقي يوم' : 'باقي ' + dd + ' أيام',
+      ts: Math.min(t, now), nav: '#/', pri: 0
+    });
+  });
+  (files || []).slice(0, 80).forEach(f => {
+    const t = new Date(f.date).getTime() || 0;
+    out.push({
+      id: 'f' + f.id, kind: 'file',
+      title: 'ملف جديد في ' + subName(f.section, f.subject),
+      body: f.title, meta: nRel(t), ts: t, nav: '#/s/' + f.section + '/' + f.subject, pri: 1
+    });
+  });
+  (site.announcements || []).forEach((a, i) => {
+    const t = nAnnTime(a.at);
+    out.push({
+      id: 'a' + nHash(a.text), kind: 'ann', title: 'إعلان جديد', body: a.text,
+      meta: t ? nRel(t) : (a.at || 'إعلان'), ts: t || 0, nav: a.link || '', pri: 2, ord: i
+    });
+  });
+  out.sort((a, b) => (b.ts - a.ts) || (a.pri - b.pri) || ((a.ord || 0) - (b.ord || 0)));
+  return out;
+}
+function notiSync() {
+  const items = notiItems();
+  if (!nBase) { items.forEach(x => nSeen.add(x.id)); nBase = true; nSave(); }   /* أول زيارة: اللي موجود مش جديد */
+  const n = items.filter(x => !nSeen.has(x.id)).length;
+  const badge = $('#notiN'), btn = $('#notiBtn');
+  if (badge) { badge.textContent = n > 9 ? '9+' : String(n); badge.hidden = !n; }
+  if (btn) {
+    btn.classList.toggle('has', n > 0);
+    btn.setAttribute('aria-label', n ? 'الإشعارات · ' + n + ' جديد' : 'الإشعارات');
+    btn.title = n ? 'الإشعارات · ' + n + ' جديد' : 'الإشعارات';
+  }
+  if (nOpenNow) notiPaint();
+}
+function notiRow(x) {
+  const un = !nSeen.has(x.id);
+  return '<button class="nrow' + (un ? ' un' : '') + '" type="button" data-nid="' + esc(x.id) + '">'
+    + '<span class="nico ' + x.kind + '">' + NICON[x.kind] + '</span>'
+    + '<span class="ntx"><span class="ntt">' + esc(x.title) + '</span>'
+    + '<span class="nbd">' + esc(x.body) + '</span>'
+    + '<span class="nmt">' + esc(x.meta || '') + (un ? '<span class="ndot"></span>' : '') + '</span></span></button>';
+}
+function notiPaint() {
+  const box = $('#notiPanel'); if (!box) return;
+  const items = notiItems();
+  box.innerHTML = '<div class="nhandle"></div>'
+    + '<div class="nh"><b>الإشعارات</b><button class="nall" type="button" data-nall="1">تحديد الكل كمقروء</button></div>'
+    + '<div class="nlist">' + (items.slice(0, NMAX).map(notiRow).join('') || '<div class="nempty">لسه مفيش إشعارات</div>') + '</div>'
+    + '<a class="nfoot" href="#/notifs" data-nfoot="1">' + (items.length > NMAX ? 'عرض كل الإشعارات' : 'كل الإشعارات') + '</a>';
+}
+function notiPlace() {
+  const w = $('#notiWrap'), p = $('#notiPanel'), b = $('#notiBtn');
+  if (!w || !p || !b || w.hidden) return;
+  if (matchMedia('(max-width:560px)').matches) { p.removeAttribute('style'); return; }
+  const r = b.getBoundingClientRect(), wide = Math.min(376, innerWidth - 24);
+  p.style.left = Math.max(12, Math.min(r.left, innerWidth - wide - 12)) + 'px';
+  p.style.top = Math.round(r.bottom + 10) + 'px';
+  p.style.right = 'auto'; p.style.bottom = 'auto';
+}
+function notiClose() {
+  const w = $('#notiWrap'); if (!w || w.hidden) return;
+  w.hidden = true; nOpenNow = false;
+  const b = $('#notiBtn'); if (b) b.setAttribute('aria-expanded', 'false');
+  document.documentElement.classList.remove('noti-open');
+}
+function notiGo(id) {
+  const x = notiItems().find(v => v.id === id); if (!x) return;
+  nSeen.add(id); nSave(); notiSync(); notiClose();
+  if (/^https?:\/\//i.test(x.nav)) { window.open(x.nav, '_blank', 'noopener'); return; }
+  if (x.nav && x.nav !== location.hash) location.hash = x.nav; else render();
+}
+function notiOpenPanel() {
+  let w = $('#notiWrap');
+  if (!w) {
+    w = document.createElement('div'); w.className = 'notiwrap'; w.id = 'notiWrap'; w.hidden = true;
+    w.innerHTML = '<div class="noti" id="notiPanel" role="dialog" aria-modal="true" aria-label="الإشعارات"></div>';
+    document.body.append(w);
+    w.addEventListener('click', e => {
+      if (e.target === w) return notiClose();
+      if (e.target.closest('[data-nall]')) {
+        notiItems().forEach(x => nSeen.add(x.id)); nSave(); notiPaint(); notiSync();
+        toast('اتعلموا كلهم كمقروءين'); return;
+      }
+      const row = e.target.closest('[data-nid]');
+      if (row) return notiGo(row.dataset.nid);
+      if (e.target.closest('[data-nfoot]')) notiClose();   /* اللينك نفسه بيوّدي لصفحة الإشعارات */
+    });
+  }
+  w.hidden = false; nOpenNow = true;
+  notiPaint(); notiPlace();
+  const b = $('#notiBtn'); if (b) b.setAttribute('aria-expanded', 'true');
+  if (matchMedia('(max-width:560px)').matches) document.documentElement.classList.add('noti-open');
+}
+function notifsView() {
+  const items = notiItems();
+  app.style.setProperty('--c', 'var(--deep)');
+  app.innerHTML = '<div class="crumb"><a href="#/">الرئيسية</a> / الإشعارات</div>'
+    + '<div class="head" style="--c:var(--deep)"><div class="ic">' + NICON.ann + '</div><div><h1>الإشعارات</h1>'
+    + '<div class="sm">' + items.length + ' إشعار · إعلانات ومواعيد وملفات جديدة</div></div></div>'
+    + '<div class="npage">' + (items.map(notiRow).join('') || '<div class="nempty">لسه مفيش إشعارات</div>') + '</div>';
+  app.querySelectorAll('[data-nid]').forEach(b => b.onclick = () => notiGo(b.dataset.nid));
+}
+(function () {
+  const btn = $('#notiBtn'); if (!btn) return;
+  btn.addEventListener('click', e => { e.stopPropagation(); nOpenNow ? notiClose() : notiOpenPanel(); });
+  addEventListener('keydown', e => { if (e.key === 'Escape' || e.key === 'Esc') notiClose(); });
+  addEventListener('resize', () => { if (nOpenNow) notiPlace(); });
+  addEventListener('hashchange', () => notiClose());
+  notiSync();
+})();
+
+/* ===== الإشعارات الخارجية (Push): إعلانات ومواعيد بس، الملفات في الجرس ===== */
+(function () {
+  const KEY = 'push84';
+  let cfg = null;
+  const supported = () => ('serviceWorker' in navigator) && ('PushManager' in window) && ('Notification' in window);
+  const rawKey = s => {
+    const p = '='.repeat((4 - (s.length % 4)) % 4);
+    const b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/'));
+    const u = new Uint8Array(b.length);
+    for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+    return u;
+  };
+  const mark = () => { try { localStorage.setItem(KEY, '1'); } catch (e) {} };
+  const asked = () => { try { return localStorage.getItem(KEY) === '1'; } catch (e) { return false; } };
+  async function conf() {
+    if (cfg) return cfg;
+    try { cfg = await fetch('/api/push/status').then(r => r.json()); } catch (e) { cfg = { enabled: false }; }
+    return cfg;
+  }
+  async function turnOn() {
+    const c = await conf();
+    if (!c || !c.enabled || !c.key || !supported()) return false;
+    let p = Notification.permission;
+    if (p === 'default') p = await Notification.requestPermission();
+    if (p !== 'granted') return false;
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: rawKey(c.key) });
+    const r = await fetch('/api/push/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sub) });
+    return r.ok;
+  }
+  window.notiTurnOn = turnOn;
+  function card() {
+    let d = document.getElementById('pushAsk');
+    if (d) return d;
+    d = document.createElement('div');
+    d.className = 'sheetwrap pushsheet'; d.id = 'pushAsk';
+    d.innerHTML = '<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="pushT">'
+      + '<div class="sh-ic"><img src="icon-192.png" alt=""></div>'
+      + '<h3 id="pushT">خلّي الإشعارات توصلك</h3>'
+      + '<p>هنبعتلك إشعار أول ما ينزل إعلان مهم أو ميعاد جديد، حتى لو الموقع مقفول.</p>'
+      + '<div class="pchips"><span class="pch">' + NICON.ann + ' إعلانات</span><span class="pch">' + NICON.date + ' مواعيد</span></div>'
+      + '<button class="btn pri" id="pushGo" type="button">فعّل الإشعارات</button>'
+      + '<button class="btn" id="pushNo" type="button">مش دلوقتي</button>'
+      + '<p class="pnote">الملفات الجديدة مش هتوصلك بره الموقع، هتلاقيها في الجرس.</p></div>';
+    document.body.append(d);
+    d.addEventListener('click', e => { if (e.target === d) shut(); });
+    d.querySelector('#pushNo').onclick = shut;
+    d.querySelector('#pushGo').onclick = async e => {
+      const b = e.currentTarget;
+      b.disabled = true; b.textContent = 'بيتظبط...';
+      let ok = false;
+      try { ok = await turnOn(); } catch (err) { ok = false; }
+      shut();
+      if (ok) toast('تم ✅ أول ما ينزل إعلان أو ميعاد هيوصلك');
+      else if (window.Notification && Notification.permission === 'denied') toast('الإشعارات مقفولة من إعدادات المتصفح');
+      else toast('مش قادر أفعّل الإشعارات دلوقتي');
+    };
+    return d;
+  }
+  function shut() { const d = document.getElementById('pushAsk'); if (d) d.classList.remove('on'); mark(); }
+  /* بتتنادى بعد الترحيب والتثبيت بس، ومش بتظهر لو السيرفر مش مجهز للإشعارات */
+  window.pushAskSoon = async function () {
+    if (!supported() || asked()) return;
+    const c = await conf();
+    if (!c || !c.enabled) return;
+    if (Notification.permission === 'denied') return;
+    if (Notification.permission === 'granted') { try { await turnOn(); } catch (e) {} return; }
+    setTimeout(() => { card().classList.add('on'); }, 250);
+  };
 })();
