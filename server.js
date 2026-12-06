@@ -77,7 +77,9 @@ const SITE_PATH = '_site/content.json';
 const LOCAL_SITE = path.join(DATA, 'site.json');
 
 
-const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json; charset=utf-8' };
+// أيقونات التطبيق محفوظة base64 في icons.json وبتتقدّم من نفس السيرفر
+const ICONS = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'icons.json'), 'utf8')); } catch (e) { return {}; } })();
 const json = (res, code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
 const authed = req => !CODE || req.headers['x-code'] === CODE;
 
@@ -306,8 +308,13 @@ async function handle(req, res) {
     return sendFile(req, res, f, !!m[2]);
   }
 
-  const WEB = ['index.html', 'style.css', 'app.js', 'logo.svg'];
+  const WEB = ['index.html', 'style.css', 'app.js', 'logo.svg', 'manifest.webmanifest', 'sw.js'];
   const name = p === '/' ? 'index.html' : p.slice(1);
+  if (ICONS[name]) {
+    const buf = Buffer.from(ICONS[name], 'base64');
+    res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': buf.length, 'Cache-Control': 'no-cache' });
+    return res.end(buf);
+  }
   if (!WEB.includes(name)) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('404'); }
   const file = path.join(__dirname, name);
   res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
