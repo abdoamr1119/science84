@@ -6,10 +6,26 @@ const LOOK = {
   environment: { c: '#0e8f9e', icon: '<path d="M12 21c4-2 7-6 7-11a7 7 0 1 0-14 0c0 5 3 9 7 11z"/><path d="M12 21V8"/><path d="M12 13l4-3M12 16l-4-3"/>' },
   biochemistry: { c: '#8b5cf6', icon: '<path d="M9 3c0 4 6 6 6 10s-6 6-6 8"/><path d="M15 3c0 4-6 6-6 10s6 6 6 8"/><path d="M9.4 8h5.2M8.4 12h7.2M9.4 16h5.2"/>' }
 };
+const ICO = {
+  star: '<svg viewBox="0 0 24 24"><path d="m12 3.6 2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.2-4.1 5.8-.8z"/></svg>',
+  share: '<svg viewBox="0 0 24 24"><path d="M12 16V4"/><path d="m8 8 4-4 4 4"/><path d="M5 14v5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5"/></svg>',
+  wa: '<svg viewBox="0 0 24 24"><path d="M20.5 11.9a8.5 8.5 0 0 1-12.6 7.4L3.5 20.5l1.3-4.2A8.5 8.5 0 1 1 20.5 11.9z"/><path d="M9 9.4c0 3 2.5 5.5 5.5 5.5.6 0 1.1-.5 1.1-1.1l-.2-.9-1.6-.6-.8.8c-1-.4-1.9-1.3-2.3-2.3l.8-.8-.6-1.6-.9-.2c-.6 0-1.1.5-1.1 1.1z"/></svg>',
+  copy: '<svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 5.5A1.5 1.5 0 0 0 13.5 4h-8A1.5 1.5 0 0 0 4 5.5v8A1.5 1.5 0 0 0 5.5 15"/></svg>',
+  x: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>'
+};
 const TYPES = { lecture: 'محاضرة', section: 'سكشن', exam: 'امتحان', summary: 'ملخص', other: 'أخرى' };
 const $ = s => document.querySelector(s), app = $('#app');
 let files = [], meta = { sections: [], needsCode: false, storage: 'local' }, filter = 'all', query = '';
 let site = { exams: [], announcements: [], links: [] }, tick = null, draft = null, adminCode = '';
+const FKEY = 'fav84';
+let favs = new Set();
+try { favs = new Set(JSON.parse(localStorage.getItem(FKEY) || '[]')) } catch (e) {}
+const saveFavs = () => { try { localStorage.setItem(FKEY, JSON.stringify([...favs])) } catch (e) {} };
+function syncFav() {
+  const n = favs.size, a = $('#favLink'), c = $('#favN');
+  if (c) c.textContent = n;
+  if (a) a.classList.toggle('has', n > 0);
+}
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const size = b => b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
@@ -37,12 +53,14 @@ function fileRow(f) {
     <div class="t">${esc(f.title)}</div>
     <div class="m"><span class="tag">${TYPES[f.type] || f.type}</span>${esc(subName(f.section, f.subject))} · ${size(f.size)} · ${date(f.date)}</div>
   </div>
-  <div class="acts"><a class="btn pri" target="_blank" rel="noopener" href="/api/files/${f.id}">فتح</a><a class="btn" href="/api/files/${f.id}/download">تحميل</a><button class="btn del" data-del="${f.id}">حذف</button></div></div>`;
+  <div class="acts"><a class="btn pri" target="_blank" rel="noopener" href="/api/files/${f.id}">فتح</a><a class="btn" href="/api/files/${f.id}/download">تحميل</a><button class="btn ib" data-share="${f.id}" title="مشاركة الملف" aria-label="مشاركة الملف">${ICO.share}</button><button class="btn ib fav ${favs.has(f.id) ? 'on' : ''}" data-fav="${f.id}" title="${favs.has(f.id) ? 'شيل من المفضلة' : 'ضيف للمفضلة'}" aria-pressed="${favs.has(f.id)}">${ICO.star}</button><button class="btn del" data-del="${f.id}">حذف</button></div></div>`;
 }
 
 function render() {
   clearInterval(tick);
+  syncFav();
   const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean); // ['s','chemistry','thermo']
+  if (parts[0] === 'fav') return favoritesView();
   if (query) return searchView();
   if (parts[0] === 's' && secById(parts[1])) {
     if (parts[2]) return subjectView(parts[1], parts[2]);
@@ -56,6 +74,61 @@ function bindCommon() {
   document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { filter = b.dataset.f; render(); });
   const mg = $('#mg'); if (mg) mg.onclick = openAdmin;
   const ib = $('#instBtn'); if (ib) { ib.onclick = () => window.openInstall && window.openInstall(); if (window.syncInstall) window.syncInstall(); }
+  document.querySelectorAll('[data-fav]').forEach(b => b.onclick = () => toggleFav(b.dataset.fav));
+  document.querySelectorAll('[data-share]').forEach(b => b.onclick = () => { const f = files.find(x => x.id === b.dataset.share); if (f) shareSheet(f); });
+}
+
+function toggleFav(id) {
+  const was = favs.has(id);
+  if (was) favs.delete(id); else favs.add(id);
+  saveFavs(); syncFav();
+  document.querySelectorAll('[data-fav="' + id + '"]').forEach(b => {
+    b.classList.toggle('on', !was);
+    b.setAttribute('aria-pressed', String(!was));
+    b.title = was ? 'ضيف للمفضلة' : 'شيل من المفضلة';
+  });
+  toast(was ? 'اتشال من المفضلة' : 'اتحفظ في المفضلة · شوفها في النجمة فوق');
+  if (location.hash.indexOf('#/fav') === 0) render();
+}
+
+function favoritesView() {
+  const list = files.filter(f => favs.has(f.id));
+  app.style.setProperty('--c', '#c98a00');
+  app.innerHTML = '<div class="crumb"><a href="#/">الرئيسية</a> / المفضلة</div>'
+    + '<div class="head" style="--c:var(--gold)"><div class="ic">' + ICO.star + '</div><div><h1>مفضلتي</h1><div class="sm">' + list.length + ' ملف محفوظ على الجهاز ده</div></div></div>'
+    + '<div class="list">' + (list.map(fileRow).join('') || '<div class="empty">لسه مفيش ملفات في المفضلة. دوس على النجمة في أي ملف وهتلاقيه هنا</div>') + '</div>';
+  bindCommon();
+}
+
+function shareSheet(f) {
+  const url = location.origin + '/f/' + f.id;
+  const txt = '📚 ' + f.title + '\n' + subName(f.section, f.subject) + ' · ' + (TYPES[f.type] || f.type) + '\n' + url + '\n— مكتبة دفعة 84 · كلية العلوم';
+  let d = document.getElementById('sh');
+  if (d) d.remove();
+  d = document.createElement('div');
+  d.className = 'sheetwrap on';
+  d.id = 'sh';
+  d.innerHTML = '<div class="sheet sh-sheet" role="dialog" aria-modal="true" aria-labelledby="shT">'
+    + '<div class="sh-head"><b id="shT">مشاركة الملف</b><button class="sh-x" id="shX" aria-label="قفل">' + ICO.x + '</button></div>'
+    + '<div class="sh-file"><div class="pdf">PDF</div><div class="sh-fi"><b>' + esc(f.title) + '</b><small>' + esc(subName(f.section, f.subject)) + ' · ' + size(f.size) + '</small></div></div>'
+    + '<div class="sh-link"><input id="shUrl" readonly value="' + esc(url) + '"><button class="btn" id="shCopy">' + ICO.copy + ' نسخ</button></div>'
+    + '<a class="wa" id="shWa" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(txt) + '">' + ICO.wa + ' مشاركة على واتساب</a>'
+    + '<div class="sh-row"><button class="btn" id="shOther">مشاركة أخرى</button></div>'
+    + '<div class="sh-prev"><small>الرسالة اللي هتتبعت</small><div>' + esc(f.title) + '<br>' + esc(subName(f.section, f.subject)) + ' · ' + esc(TYPES[f.type] || f.type) + '<br>' + esc(url) + '</div></div>'
+    + '</div>';
+  document.body.appendChild(d);
+  const close = () => d.remove();
+  d.addEventListener('click', e => { if (e.target === d) close(); });
+  d.querySelector('#shX').onclick = close;
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(url); toast('اتنسخ الرابط'); }
+    catch (e) { const i = d.querySelector('#shUrl'); i.select(); if (document.execCommand) document.execCommand('copy'); toast('اتنسخ الرابط'); }
+  };
+  d.querySelector('#shCopy').onclick = copy;
+  d.querySelector('#shOther').onclick = async () => {
+    if (navigator.share) { try { await navigator.share({ title: f.title, text: txt, url }) } catch (e) {} }
+    else copy();
+  };
 }
 
 function homeView() {
