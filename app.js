@@ -19,6 +19,43 @@ const FKEY = 'fav84';
 let favs = new Set();
 try { favs = new Set(JSON.parse(localStorage.getItem(FKEY) || '[]')) } catch (e) {}
 const saveFavs = () => { try { localStorage.setItem(FKEY, JSON.stringify([...favs])) } catch (e) {} };
+
+/* ===== إحصائيات الزيارات: الجهاز بياخد رقم عشوائي بيتحفظ على المتصفح، والسيرفر بيحسب منه
+   عدّاد مجهول بس. مفيش كوكيز، ومفيش أي حاجة عن الزائر بتتبعت أو بتظهر لحد. ===== */
+const DKEY = 'dev84';
+let dev = '';
+try { dev = localStorage.getItem(DKEY) || ''; } catch (e) {}
+if (!/^[a-z0-9]{16,64}$/i.test(dev)) {
+  dev = '';
+  try {
+    const b = new Uint8Array(16);
+    if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(b);
+    else for (let i = 0; i < b.length; i++) b[i] = Math.floor(Math.random() * 256);
+    dev = Array.prototype.map.call(b, x => ('0' + x.toString(16)).slice(-2)).join('');
+    localStorage.setItem(DKEY, dev);
+  } catch (e) {}
+}
+function hit(k, v) {
+  if (!dev) return;
+  try {
+    fetch('/api/hit', {
+      method: 'POST', cache: 'no-store', keepalive: true,
+      headers: { 'Content-Type': 'application/json', 'x-dev': dev },
+      body: JSON.stringify({ k: k, v: v || '' })
+    }).catch(() => {});
+  } catch (e) {}
+}
+/* كل صفحة بتتفتح = زيارة، والقسم اللي اتفتح بيتحسب لوحده */
+let lastView = '';
+function trackView() {
+  if (query) return;
+  const h = location.hash || '#/';
+  if (h === lastView) return;
+  lastView = h;
+  hit('v');
+  const m = /^#\/s\/([^/?#]+)/.exec(h);
+  if (m && secById(m[1])) hit('s', m[1]);
+}
 function syncFav() {
   const n = favs.size, a = $('#favLink'), c = $('#favN');
   if (c) c.textContent = n;
@@ -51,13 +88,14 @@ function fileRow(f) {
     <div class="t">${esc(f.title)}</div>
     <div class="m"><span class="tag">${TYPES[f.type] || f.type}</span>${esc(subName(f.section, f.subject))} · ${size(f.size)} · ${date(f.date)}</div>
   </div>
-  <div class="acts"><a class="btn pri" target="_blank" rel="noopener" href="/api/files/${f.id}">فتح</a><a class="btn" href="/api/files/${f.id}/download">تحميل</a><button class="btn ib fav ${favs.has(f.id) ? 'on' : ''}" data-fav="${f.id}" title="${favs.has(f.id) ? 'شيل من المفضلة' : 'ضيف للمفضلة'}" aria-pressed="${favs.has(f.id)}">${ICO.star}</button><button class="btn del" data-del="${f.id}">حذف</button></div></div>`;
+  <div class="acts"><a class="btn pri" target="_blank" rel="noopener" href="/api/files/${f.id}" data-open="${f.id}">فتح</a><a class="btn" href="/api/files/${f.id}/download" data-dl="${f.id}">تحميل</a><button class="btn ib fav ${favs.has(f.id) ? 'on' : ''}" data-fav="${f.id}" title="${favs.has(f.id) ? 'شيل من المفضلة' : 'ضيف للمفضلة'}" aria-pressed="${favs.has(f.id)}">${ICO.star}</button><button class="btn del" data-del="${f.id}">حذف</button></div></div>`;
 }
 
 function render() {
   clearInterval(tick);
   syncFav();
   notiSync();
+  trackView();
   const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean); // ['s','chemistry','thermo']
   if (parts[0] === 'fav') return favoritesView();
   if (parts[0] === 'notifs') return notifsView();
@@ -77,6 +115,7 @@ function bindCommon() {
   document.querySelectorAll('[data-fav]').forEach(b => b.onclick = () => toggleFav(b.dataset.fav));
   document.querySelectorAll('[data-zoom]').forEach(b => b.onclick = () => openZoom(b.dataset.zoom));
   document.querySelectorAll('[data-vplay]').forEach(b => b.onclick = () => vToggle(b.closest('.avoice')));
+  document.querySelectorAll('[data-open],[data-dl]').forEach(a => a.onclick = () => hit('f', a.dataset.open || a.dataset.dl));
 }
 
 function toggleFav(id) {
@@ -537,16 +576,151 @@ function bindEd(draw) {
   });
 }
 
+/* ===== نافذة إدارة المحتوى: تاب الإعدادات زي ما هو، وتاب إحصائيات الزيارات ===== */
+const LOCK_ICON = '<svg viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10" rx="2.6"/><path d="M8.2 10.5V7.8a3.8 3.8 0 0 1 7.6 0v2.7"/><path d="M12 14.4v2.4"/></svg>';
+const XICON = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/></svg>';
+let statsRange = '7', statsCode = '', statsPrefetched = null;
+
 function editorModal() {
   const m = document.createElement('div'); m.className = 'modal'; m.id = 'admin';
-  m.innerHTML = `<div class="box wide"><h3>إدارة المحتوى</h3><div id="ed"></div>
-  <div class="row"><button class="btn pri" id="sv">حفظ</button><button class="btn" id="cx">إغلاق</button></div></div>`;
+  m.innerHTML = `<div class="box wide">
+  <div class="ahead">
+    <div class="atitle"><h3>إدارة المحتوى</h3><p class="sm" id="asub">المواعيد والإعلانات والروابط</p></div>
+    <div class="atabs" role="tablist">
+      <button class="atab on" type="button" role="tab" aria-selected="true" data-atab="site">إعدادات الموقع</button>
+      <button class="atab" type="button" role="tab" aria-selected="false" data-atab="stats">إحصائيات الزيارات</button>
+    </div>
+  </div>
+  <div id="ed"></div>
+  <div id="astats" hidden></div>
+  <div class="row" id="arow"><button class="btn pri" id="sv">حفظ</button><button class="btn" id="cx">إغلاق</button></div></div>`;
   document.body.append(m);
   const draw = () => { $('#ed').innerHTML = editorHTML(); bindEd(draw); };
   edDraw = draw;
   draw();
   $('#cx').onclick = () => m.remove();
   $('#sv').onclick = saveSite;
+  const paint = name => {
+    document.querySelectorAll('#admin [data-atab]').forEach(b => {
+      const on = b.dataset.atab === name;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', String(on));
+    });
+    $('#asub').textContent = name === 'site' ? 'المواعيد والإعلانات والروابط' : 'أرقام مجهولة: مفيش أسماء ولا عناوين';
+  };
+  const tab = name => {
+    if (name === 'stats') {
+      /* الكود بيتطلب كل مرة، والتاب ما بيتفتحش غير لما الكود يعدي */
+      statsGate(ok => {
+        if (!ok) return;
+        paint('stats');
+        $('#ed').hidden = true; $('#sv').hidden = true; $('#astats').hidden = false;
+        loadStats();
+      });
+      return;
+    }
+    paint('site');
+    $('#astats').hidden = true; $('#ed').hidden = false; $('#sv').hidden = false;
+  };
+  document.querySelectorAll('#admin [data-atab]').forEach(b => b.onclick = () => tab(b.dataset.atab));
+}
+
+/* شاشة الكود: بتتطلب كل مرة، والدخول مش بيتحفظ في المتصفح */
+function statsGate(done) {
+  const m = document.createElement('div'); m.className = 'modal'; m.id = 'sgate';
+  m.innerHTML = `<div class="box gate">
+    <div class="gico">${LOCK_ICON}</div>
+    <h3>إحصائيات الزيارات</h3>
+    <p class="sm gsub">الصفحة دي ليك انت بس، اكتب كود الرفع عشان تفتحها.</p>
+    <label for="gk">كود الرفع</label>
+    <input id="gk" type="password" autocomplete="off" dir="ltr">
+    <p class="gerr" id="gerr" hidden>${XICON}<span>الكود غلط. جرّب تاني.</span></p>
+    <div class="row"><button class="btn pri" id="gok" type="button">دخول</button><button class="btn" id="gno" type="button">إلغاء</button></div>
+    <p class="gnote">نفس كود إدارة المحتوى. الدخول مش بيتحفظ في المتصفح، وبيتطلب كل مرة.</p>
+  </div>`;
+  document.body.append(m);
+  const inp = $('#gk'), err = $('#gerr'), ok = $('#gok');
+  const shut = v => { m.remove(); done(v); };
+  const bad = msg => { inp.classList.add('bad'); err.hidden = false; err.querySelector('span').textContent = msg; };
+  $('#gno').onclick = () => shut(false);
+  const go = async () => {
+    const c = inp.value.trim();
+    if (!c) return bad('اكتب الكود الأول.');
+    ok.disabled = true; ok.textContent = 'بيتحقق...';
+    let r = null;
+    try { r = await fetch('/api/stats?range=' + statsRange, { headers: { 'x-code': c }, cache: 'no-store' }); } catch (e) {}
+    ok.disabled = false; ok.textContent = 'دخول';
+    if (!r || !r.ok) { bad('الكود غلط. جرّب تاني.'); try { inp.select(); } catch (e) {} return; }
+    statsCode = c;
+    try { statsPrefetched = await r.json(); } catch (e) { statsPrefetched = null; }
+    shut(true);
+  };
+  ok.onclick = go;
+  inp.onkeydown = e => { if (e.key === 'Enter') go(); };
+  setTimeout(() => { try { inp.focus(); } catch (e) {} }, 60);
+}
+
+const num = n => Number(n || 0).toLocaleString('en-US');
+const secAr = id => { const s = secById(id); return s ? s.ar : 'قسم'; };
+const stTime = iso => { try { return new Date(iso).toLocaleTimeString('ar-EG-u-nu-latn', { hour: 'numeric', minute: '2-digit' }); } catch (e) { return ''; } };
+const stDay = k => { try { return new Date(k + 'T12:00:00').toLocaleDateString('ar-EG', { weekday: 'long' }); } catch (e) { return k; } };
+
+async function loadStats() {
+  const box = $('#astats'); if (!box) return;
+  if (!box.innerHTML) box.innerHTML = '<div class="stload">بيتحمّل…</div>';
+  let d = statsPrefetched;
+  statsPrefetched = null;
+  if (!d) {
+    try {
+      const r = await fetch('/api/stats?range=' + statsRange, { headers: { 'x-code': statsCode }, cache: 'no-store' });
+      if (r.ok) d = await r.json();
+    } catch (e) {}
+  }
+  if (!box.isConnected) return;
+  if (!d) { box.innerHTML = '<div class="empty sm">مش قادر أجيب الأرقام دلوقتي. جرّب تاني.</div>'; return; }
+  box.innerHTML = statsHTML(d);
+  box.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { statsRange = b.dataset.r; loadStats(); });
+}
+
+function statsHTML(d) {
+  const t = d.total || { visits: 0, devices: 0, files: 0 };
+  const week = d.week || [], secs = d.sections || [], list = d.files || [];
+  const maxW = Math.max(1, ...week.map(w => w.n));
+  const maxS = Math.max(1, ...secs.map(x => x.n));
+  const empty = !!d.empty;
+  const up = (() => {
+    let dt = new Date(d.at);
+    if (isNaN(dt)) return '';
+    const same = dt.toDateString() === new Date().toDateString();
+    return (same ? 'النهاردة ' : dt.toLocaleDateString('ar-EG', { day: 'numeric', month: 'long' }) + ' ') + stTime(d.at);
+  })();
+  const rg = (k, label) => `<button class="rg${statsRange === k ? ' on' : ''}" type="button" data-r="${k}" aria-pressed="${statsRange === k}">${label}</button>`;
+
+  const weekHTML = week.some(w => w.n)
+    ? `<div class="stbars">${week.map(w => `<div class="sb"><span class="sbv">${num(w.n)}</span><div class="sbarw"><i style="height:${w.n ? Math.max(9, Math.round(w.n / maxW * 100)) : 0}%"></i></div><span class="sbl">${stDay(w.d)}</span></div>`).join('')}</div>`
+    : `<div class="stempty"><b>لسه مفيش زيارات في الأسبوع ده</b><span>العد ما بدأش. أول زيارة هتظهر هنا على طول.</span></div>
+       <div class="stdays">${week.map(w => `<span>${stDay(w.d)}</span>`).join('')}</div>`;
+
+  const secHTML = secs.length
+    ? secs.map(x => `<div class="srow"><div class="snm"><span>${esc(secAr(x.id))}</span><i class="sdot" style="--d:${color(x.id)}"></i></div><div class="sbar"><i style="width:${Math.max(4, Math.round(x.n / maxS * 100))}%;--d:${color(x.id)}"></i></div><div class="sv">${num(x.n)}</div></div>`).join('')
+    : '<div class="stempty"><b>لسه مفيش أقسام اتفتحت</b><span>أول ما حد يفتح قسم، هتلاقيه هنا.</span></div>';
+
+  const fileHTML = list.length
+    ? list.map((f, i) => `<div class="frow"><span class="frk">${i + 1}</span><div class="ftx"><b>${esc(f.title)}</b><small>${esc(TYPES[f.type] || 'ملف')} · ${esc(secAr(f.section))}</small></div><span class="fnn">${num(f.n)}</span></div>`).join('')
+    : '<div class="stempty"><b>لسه مفيش ملفات اتفتحت</b><span>الملفات الأكثر فتحًا هتظهر هنا بالترتيب.</span></div>';
+
+  return `<div class="sttop"><div class="stupd">آخر تحديث ${esc(up)}</div><div class="strange" role="group" aria-label="المدة">${rg('today', 'اليوم')}${rg('7', '7 أيام')}${rg('30', '30 يوم')}</div></div>
+  <div class="stcards">
+    <div class="stc hl"><span class="stcl">الزيارات</span><span class="stcv">${num(t.visits)}</span><span class="stcn">صفحات مفتوحة</span></div>
+    <div class="stc"><span class="stcl">أجهزة مختلفة</span><span class="stcv">${num(t.devices)}</span><span class="stcn">كل جهاز بيتحسب مرة</span></div>
+    <div class="stc"><span class="stcl">ملفات مفتوحة</span><span class="stcv">${num(t.files)}</span><span class="stcn">فتح أو تحميل</span></div>
+  </div>
+  <div class="stgrid">
+    <section class="stbox"><div class="sbh"><h4>الزيارات على مدار الأسبوع</h4></div>${weekHTML}<p class="stnote">عمود لكل يوم بعدد زياراته. مفيش خط اتجاه ولا تقديرات.</p></section>
+    <section class="stbox"><div class="sbh"><h4>أكثر الأقسام فتحًا</h4></div>${secHTML}<p class="stnote">الزيارة الواحدة ممكن تفتح أكتر من قسم.</p></section>
+  </div>
+  <section class="stbox"><div class="sbh"><h4>أكثر الملفات فتحًا</h4></div>${fileHTML}</section>
+  ${empty ? '<div class="stfirst"><span>لسه · المرة الأولى النهاردة · لسه مفيش زيارات قبل كده</span></div>' : ''}`;
 }
 
 async function saveSite() {
