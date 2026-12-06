@@ -55,6 +55,7 @@ function bindCommon() {
   document.querySelectorAll('[data-del]').forEach(b => b.onclick = () => del(b.dataset.del));
   document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { filter = b.dataset.f; render(); });
   const mg = $('#mg'); if (mg) mg.onclick = openAdmin;
+  const ib = $('#instBtn'); if (ib) { ib.onclick = () => window.openInstall && window.openInstall(); if (window.syncInstall) window.syncInstall(); }
 }
 
 function homeView() {
@@ -65,7 +66,7 @@ function homeView() {
     return `<a class="sec" href="#/s/${s.id}" style="--c:${color(s.id)}"><div class="ic">${icon(s.id)}</div><h2>${esc(s.ar)}</h2><div class="en">${esc(s.en || '')}</div><div class="n">${n} ملف · ${s.subs.length} مادة</div></a>`;
   }).join('')}</div>
   ${datesBlock()}${annBlock()}${linksBlock()}
-  <div class="manage"><button class="btn" id="mg">${BLK_ICONS.gear} إدارة المحتوى</button></div>`;
+  <div class="manage"><button class="btn" id="mg">${BLK_ICONS.gear} إدارة المحتوى</button><button class="btn" id="instBtn" hidden>${BLK_ICONS.install} تثبيت التطبيق</button></div>`;
   bindCommon();
   startCountdown();
 }
@@ -199,7 +200,8 @@ const BLK_ICONS = {
   cal: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>',
   bell: '<svg viewBox="0 0 24 24"><path d="M3 11v2a1 1 0 0 0 1 1h3l7 4V6L7 10H4a1 1 0 0 0-1 1z"/><path d="M18 9a4 4 0 0 1 0 6"/></svg>',
   link: '<svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/></svg>',
-  gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>'
+  gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>',
+  install: '<svg viewBox="0 0 24 24"><path d="M12 3v11"/><path d="m8 10 4 4 4-4"/><path d="M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2"/></svg>'
 };
 function parseAt(s) {
   const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?$/.exec(String(s || '').trim());
@@ -309,3 +311,78 @@ async function saveSite() {
 $('#q').oninput = e => { query = e.target.value.trim().toLowerCase(); render(); };
 addEventListener('hashchange', () => { filter = 'all'; render(); scrollTo(0, 0); });
 load();
+
+/* ===== الوضع الليلي (الزرار جنب الشعار) ===== */
+(function () {
+  const root = document.documentElement, btn = document.getElementById('theme'), KEY = 'theme84';
+  if (!btn) return;
+  const set = t => {
+    const dark = t === 'dark';
+    if (dark) root.setAttribute('data-theme', 'dark'); else root.removeAttribute('data-theme');
+    btn.setAttribute('aria-pressed', dark ? 'true' : 'false');
+    const label = dark ? 'الوضع النهاري' : 'الوضع الليلي';
+    btn.setAttribute('aria-label', label); btn.title = label;
+  };
+  set(root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light');
+  btn.addEventListener('click', () => {
+    const t = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    set(t);
+    try { localStorage.setItem(KEY, t); } catch (e) {}
+  });
+})();
+
+/* ===== تثبيت التطبيق على الموبايل (PWA) ===== */
+(function () {
+  const KEY = 'inst84';
+  const standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  let evt = null;
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
+  }
+
+  function build() {
+    let d = document.getElementById('inst');
+    if (d) return d;
+    d = document.createElement('div');
+    d.className = 'sheetwrap';
+    d.id = 'inst';
+    const steps = ios && !evt;
+    d.innerHTML = '<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="instT">'
+      + '<div class="sh-ic"><img src="icon-192.png" alt=""></div>'
+      + '<h3 id="instT">ثبّت «علوم إسكندرية · دفعة 84»</h3>'
+      + (steps
+        ? '<p>على الآيفون من سفاري: اضغط زرار المشاركة، وبعدين «إضافة إلى الشاشة الرئيسية».</p><div class="steps">١ · زرار المشاركة تحت في سفاري<br>٢ · «إضافة إلى الشاشة الرئيسية»<br>٣ · «إضافة»</div>'
+        : '<p>هتلاقي الموقع على شاشة موبايلك زي أي تطبيق، بيفتح أسرع ومن غير ما تكتب اللينك كل مرة.</p><button class="btn pri" id="instGo">تثبيت التطبيق</button>')
+      + '<button class="btn" id="instNo">مش دلوقتي</button></div>';
+    document.body.appendChild(d);
+    d.addEventListener('click', e => { if (e.target === d) close(); });
+    const no = d.querySelector('#instNo'); if (no) no.onclick = close;
+    const go = d.querySelector('#instGo');
+    if (go) go.onclick = async () => {
+      if (!evt) return;
+      evt.prompt();
+      try { await evt.userChoice; } catch (e) {}
+      evt = null; close();
+    };
+    return d;
+  }
+  function open() { build().classList.add('on'); }
+  function close() { const d = document.getElementById('inst'); if (d) d.classList.remove('on'); try { localStorage.setItem(KEY, '1'); } catch (e) {} }
+  window.openInstall = open;
+
+  function sync() {
+    const b = document.getElementById('instBtn');
+    if (b) b.hidden = standalone || !(evt || ios);
+  }
+  window.syncInstall = sync;
+
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); evt = e; sync(); });
+  window.addEventListener('appinstalled', () => { evt = null; try { localStorage.setItem(KEY, '1'); } catch (e) {} close(); sync(); });
+
+  setTimeout(() => {
+    let seen = false; try { seen = !!localStorage.getItem(KEY); } catch (e) {}
+    if (!standalone && !seen && (evt || ios) && matchMedia('(max-width:820px)').matches) open();
+  }, 2600);
+})();
