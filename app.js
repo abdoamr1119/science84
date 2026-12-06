@@ -151,10 +151,20 @@ function ask(fs, section, subject) {
   ${fs.length === 1 ? `<label>اسم الملف</label><input id="mt" value="${esc(fs[0].name.replace(/\.pdf$/i, ''))}">` : '<div style="color:var(--muted);margin-top:8px">هتتسمى بأسماء ملفاتها</div>'}
   <label>النوع</label><select id="my">${Object.entries(TYPES).map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>
   ${meta.needsCode ? '<label>كود الرفع</label><input id="mc" type="password" autocomplete="off">' : ''}
+  <div id="mpg" style="display:none;margin-top:14px">
+    <div style="height:10px;background:#e3ebef;border-radius:99px;overflow:hidden"><div id="mbar" style="height:100%;width:0%;background:var(--c,#1f9d6b);transition:width .2s"></div></div>
+    <div id="mpt" class="sm" style="color:var(--muted);margin-top:6px">0%</div>
+  </div>
   <div class="row"><button class="btn pri" id="ok">رفع</button><button class="btn" id="no">إلغاء</button></div></div>`;
   document.body.append(m);
   $('#no').onclick = () => m.remove();
-  const btn = $('#ok');
+  const btn = $('#ok'), pgr = $('#mpg'), bar = $('#mbar'), ptxt = $('#mpt');
+  const showProg = (pct, label) => {
+    pct = Math.max(0, Math.min(100, pct));
+    pgr.style.display = 'block';
+    bar.style.width = pct + '%';
+    ptxt.textContent = `${label} · ${Math.round(pct)}%`;
+  };
   btn.onclick = async () => {
     const type = $('#my').value, code = $('#mc') ? $('#mc').value : '';
     btn.disabled = true; btn.textContent = 'بيترفع...';
@@ -163,11 +173,10 @@ function ask(fs, section, subject) {
       const f = fs[i];
       const title = fs.length === 1 ? ($('#mt').value.trim() || f.name) : f.name.replace(/\.pdf$/i, '');
       const label = fs.length > 1 ? `بيترفع ${i + 1}/${fs.length}` : 'بيترفع';
-      btn.textContent = label;
+      showProg(0, label);
       try {
-        await upFile(f, { section, subject, type, title, code }, (done, total) => {
-          btn.textContent = total > CHUNK ? `${label} · ${Math.round(done / total * 100)}%` : label;
-        });
+        await upFile(f, { section: section, subject: subject, type: type, title: title, code: code }, (done, total) => showProg(done / total * 100, label));
+        showProg(100, label);
       } catch (e) { bad = e.message || 'فشل الرفع'; break; }
     }
     m.remove();
