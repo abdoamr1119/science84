@@ -74,6 +74,8 @@ function bindCommon() {
   const mg = $('#mg'); if (mg) mg.onclick = openAdmin;
   const ib = $('#instBtn'); if (ib) { ib.onclick = () => window.openInstall && window.openInstall(); if (window.syncInstall) window.syncInstall(); }
   document.querySelectorAll('[data-fav]').forEach(b => b.onclick = () => toggleFav(b.dataset.fav));
+  document.querySelectorAll('[data-zoom]').forEach(b => b.onclick = () => openZoom(b.dataset.zoom));
+  document.querySelectorAll('[data-vplay]').forEach(b => b.onclick = () => vToggle(b.closest('.avoice')));
 }
 
 function toggleFav(id) {
@@ -254,6 +256,88 @@ const BLK_ICONS = {
   gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>',
   install: '<svg viewBox="0 0 24 24"><path d="M12 3v11"/><path d="m8 10 4 4 4-4"/><path d="M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2"/></svg>'
 };
+const MICO = {
+  img: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17.5 5-5 4 4 3-3 4 4"/></svg>',
+  mic: '<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg>',
+  play: '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24"><rect x="7" y="5" width="3.6" height="14" rx="1"/><rect x="13.4" y="5" width="3.6" height="14" rx="1"/></svg>'
+};
+
+/* ===== مرفقات الإعلانات: صورة + تسجيل صوتي ===== */
+const durTxt = sec => { sec = Math.max(0, Math.round(Number(sec) || 0)); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); };
+/* الموجات ثابتة لكل ملف (نفس البذرة = نفس الشكل) */
+function waveBars(seed, n) {
+  let h = 2166136261 >>> 0;
+  const s = String(seed || 'x');
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+  const out = [];
+  for (let i = 0; i < (n || 40); i++) {
+    h ^= h << 13; h >>>= 0; h ^= h >>> 17; h ^= h << 5; h >>>= 0;
+    out.push(26 + (h % 74));
+  }
+  return out.map(v => '<i style="--h:' + v + '%"></i>').join('');
+}
+let vAudio = null, vPill = null;
+function vPlayIcon(pill, playing) { const b = pill && pill.querySelector('.vplay'); if (b) b.innerHTML = playing ? MICO.pause : MICO.play; }
+function vPaint(force) {
+  if (!vPill) return;
+  const bars = vPill.querySelectorAll('.vwave i');
+  if (!bars.length) return;
+  const d = vAudio && isFinite(vAudio.duration) ? vAudio.duration : 0;
+  const f = force != null ? force : (d ? Math.min(1, vAudio.currentTime / d) : 0);
+  const k = Math.round(f * bars.length);
+  bars.forEach((b, i) => b.classList.toggle('on', i < k));
+}
+function vAudioEl() {
+  if (vAudio) return vAudio;
+  vAudio = new Audio();
+  vAudio.preload = 'metadata';
+  vAudio.addEventListener('play', () => { if (vPill) { vPill.classList.add('playing'); vPlayIcon(vPill, true); } });
+  vAudio.addEventListener('pause', () => { if (vPill) { vPill.classList.remove('playing'); vPlayIcon(vPill, false); } });
+  vAudio.addEventListener('timeupdate', () => {
+    if (!vPill) return;
+    vPaint();
+    const el = vPill.querySelector('.vdur');
+    if (el && vAudio.currentTime > 0) el.textContent = durTxt(vAudio.currentTime);
+  });
+  vAudio.addEventListener('loadedmetadata', () => {
+    const el = vPill && vPill.querySelector('.vdur');
+    if (el && isFinite(vAudio.duration) && vAudio.currentTime < 1) el.textContent = durTxt(vAudio.duration);
+  });
+  vAudio.addEventListener('ended', () => { if (vPill) { vPill.classList.remove('playing'); vPlayIcon(vPill, false); vPaint(1); } });
+  return vAudio;
+}
+function vToggle(pill) {
+  const a = vAudioEl(), src = pill && pill.dataset.vsrc;
+  if (!src) return;
+  if (vPill === pill && !a.paused) { a.pause(); return; }
+  if (vPill && vPill !== pill) { const old = vPill; a.pause(); old.classList.remove('playing'); vPlayIcon(old, false); }
+  vPill = pill;
+  if (a.dataset.src !== src) { a.dataset.src = src; a.src = src; }
+  vPaint(0);
+  const d = pill.querySelector('.vdur');
+  if (d && pill.dataset.dur && !isFinite(a.duration)) d.textContent = durTxt(pill.dataset.dur);
+  a.play().catch(() => { pill.classList.remove('playing'); vPlayIcon(pill, false); });
+}
+function openZoom(url) {
+  let z = document.getElementById('zoom');
+  if (!z) {
+    z = document.createElement('div'); z.className = 'zoom'; z.id = 'zoom';
+    z.innerHTML = '<button class="zx" type="button" aria-label="إغلاق">✕</button><img alt="">';
+    document.body.append(z);
+    z.addEventListener('click', e => { if (e.target === z || e.target.closest('.zx')) closeZoom(); });
+    addEventListener('keydown', e => { if (e.key === 'Escape' || e.key === 'Esc') closeZoom(); });
+  }
+  z.querySelector('img').src = url;
+  z.classList.add('on');
+  document.body.classList.add('zoom-open');
+}
+function closeZoom() {
+  const z = document.getElementById('zoom');
+  if (z) z.classList.remove('on');
+  document.body.classList.remove('zoom-open');
+}
+
 function parseAt(s) {
   const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?$/.exec(String(s || '').trim());
   if (!m) return NaN;
@@ -289,7 +373,12 @@ function datesBlock() {
   return `<section class="blk"><div class="bh"><span class="bi">${BLK_ICONS.cal}</span><h3>جداول الامتحانات والمواعيد المهمة</h3></div>${cd}${rows ? `<div class="dates">${rows}</div>` : '<div class="empty sm">لسه مفيش مواعيد مضافة</div>'}</section>`;
 }
 function annBlock() {
-  const list = site.announcements.map(a => `<div class="ann"><div class="atx">${esc(a.text)}</div>${(a.at || a.link) ? `<div class="am">${esc(a.at || '')}${a.link ? ` <a href="${esc(a.link)}" target="_blank" rel="noopener">التفاصيل ↗</a>` : ''}</div>` : ''}</div>`).join('');
+  const list = site.announcements.map(a => {
+    const img = a.image ? `<button class="aimg" type="button" data-zoom="${esc(a.image)}" aria-label="تكبير الصورة"><img src="${esc(a.image)}" alt="" loading="lazy" decoding="async"></button>` : '';
+    const vo = a.voice ? `<div class="avoice" data-vsrc="${esc(a.voice)}" data-dur="${a.vdur || 0}"><button class="vplay" type="button" data-vplay="1" aria-label="تشغيل التسجيل">${MICO.play}</button><span class="vwave" aria-hidden="true">${waveBars(a.voice)}</span><span class="vdur">${a.vdur ? durTxt(a.vdur) : '0:00'}</span></div>` : '';
+    const meta = (a.at || a.link) ? `<div class="am">${esc(a.at || '')}${a.link ? ` <a href="${esc(a.link)}" target="_blank" rel="noopener">التفاصيل ↗</a>` : ''}</div>` : '';
+    return `<div class="ann"><div class="atx">${esc(a.text)}</div>${img}${vo}${meta}</div>`;
+  }).join('');
   return `<section class="blk"><div class="bh"><span class="bi">${BLK_ICONS.bell}</span><h3>إعلانات مهمة</h3></div>${list ? `<div class="anns">${list}</div>` : '<div class="empty sm">لسه مفيش إعلانات</div>'}</section>`;
 }
 function linksBlock() {
@@ -315,9 +404,100 @@ function openAdmin() {
   $('#ak').onkeydown = e => { if (e.key === 'Enter') go(); };
 }
 
+/* خانة مرفق واحدة جوه الإعلان: فاضية (زرار اختيار) أو مليانة (معاينة + تغيير + شيل) */
+function mediaSlot(a, i, kind) {
+  const val = kind === 'image' ? a.image : a.voice;
+  if (!val) {
+    const isImg = kind === 'image';
+    return `<div class="mslot" data-slot="${kind}-${i}"><button class="madd" type="button" data-pick="${kind}" data-i="${i}">`
+      + `<span class="mic">${isImg ? MICO.img : MICO.mic}</span>`
+      + `<span>${isImg ? 'اختيار صورة' : 'ارفع صوت'}<small>${isImg ? 'JPG أو PNG · لحد 5 ميجا' : 'MP3 أو M4A · لحد 2 ميجا'}</small></span></button></div>`;
+  }
+  if (kind === 'image') {
+    return `<div class="mslot has" data-slot="image-${i}"><img class="mthumb" src="${esc(val)}" alt="">`
+      + `<span class="mmeta"><b>الصورة</b><small dir="ltr" data-dim="${i}" data-size="${a.isize ? size(a.isize) : ''}">${a.isize ? size(a.isize) : ''}</small></span>`
+      + `<button class="btn mbtn" type="button" data-pick="image" data-i="${i}">تغيير</button>`
+      + `<button class="btn mbtn del" type="button" data-drop="image" data-i="${i}" aria-label="شيل الصورة">✕ شيل</button></div>`;
+  }
+  return `<div class="mslot has v" data-slot="voice-${i}"><button class="vplay sm" type="button" data-vprev="${esc(val)}" aria-label="تشغيل التسجيل">${MICO.play}</button>`
+    + `<span class="vwave sm" aria-hidden="true">${waveBars(val, 16)}</span><span class="vdur">${a.vdur ? durTxt(a.vdur) : ''}</span>`
+    + `<button class="btn mbtn" type="button" data-pick="voice" data-i="${i}">تغيير</button>`
+    + `<button class="btn mbtn del" type="button" data-drop="voice" data-i="${i}" aria-label="شيل التسجيل">✕ شيل</button></div>`;
+}
+
+/* اختيار ملف المرفق، قياس مدة الصوت، والرفع على أجزاء */
+let mediaInput = null, prevAudio = null, edDraw = null;
+function pickMedia(i, kind) {
+  if (!mediaInput) {
+    mediaInput = document.createElement('input');
+    mediaInput.type = 'file'; mediaInput.hidden = true;
+    document.body.append(mediaInput);
+  }
+  mediaInput.accept = kind === 'image' ? 'image/jpeg,image/png,.jpg,.jpeg,.png' : 'audio/mpeg,audio/mp4,.mp3,.m4a';
+  mediaInput.value = '';
+  mediaInput.onchange = () => { const f = mediaInput.files && mediaInput.files[0]; if (f) addMedia(i, kind, f); };
+  mediaInput.click();
+}
+function audioDur(f) {
+  return new Promise(res => {
+    let done = false;
+    const a = new Audio(), url = URL.createObjectURL(f);
+    const fin = v => { if (done) return; done = true; try { URL.revokeObjectURL(url); } catch (e) {} res(v); };
+    a.preload = 'metadata';
+    a.onloadedmetadata = () => fin(isFinite(a.duration) ? Math.round(a.duration) : 0);
+    a.onerror = () => fin(0);
+    setTimeout(() => fin(0), 5000);
+    a.src = url;
+  });
+}
+function previewVoice(url) {
+  if (!prevAudio) prevAudio = new Audio();
+  if (prevAudio.dataset.src === url && !prevAudio.paused) { prevAudio.pause(); return; }
+  prevAudio.dataset.src = url; prevAudio.src = url;
+  prevAudio.play().catch(() => toast('مش قادر أشغل التسجيل'));
+}
+async function upMedia(f, kind, dur, onProg) {
+  const s = await fetch('/api/media/start', { method: 'POST', headers: { 'x-code': adminCode, 'x-kind': kind, 'x-size': String(f.size), 'x-dur': String(dur || 0) } });
+  if (!s.ok) throw new Error(await errText(s));
+  const { id } = await s.json();
+  for (let off = 0; off < f.size; off += CHUNK) {
+    const part = f.slice(off, Math.min(off + CHUNK, f.size));
+    let ok = false, last = '';
+    for (let t = 0; t < 3 && !ok; t++) {
+      const r = await fetch('/api/media/chunk', { method: 'POST', headers: { 'x-id': id, 'x-code': adminCode, 'Content-Type': 'application/octet-stream' }, body: part });
+      if (r.ok) ok = true; else last = await errText(r);
+    }
+    if (!ok) throw new Error(last || 'فشل الرفع');
+    onProg && onProg(Math.min(off + CHUNK, f.size) / f.size);
+  }
+  const fin = await fetch('/api/media/finish', { method: 'POST', headers: { 'x-id': id, 'x-code': adminCode } });
+  if (!fin.ok) throw new Error(await errText(fin));
+  return fin.json();
+}
+async function addMedia(i, kind, f) {
+  const a = draft.announcements[i];
+  if (!a) return;
+  const isImg = kind === 'image';
+  const okType = isImg ? (/^image\/(jpeg|png)$/i.test(f.type) || /\.(jpe?g|png)$/i.test(f.name))
+                       : (/^audio\/(mpeg|mp4|x-m4a|m4a)$/i.test(f.type) || /\.(mp3|m4a)$/i.test(f.name));
+  if (!okType) return toast(isImg ? 'الصورة لازم تكون JPG أو PNG' : 'التسجيل لازم يكون MP3 أو M4A');
+  if (isImg && f.size > 5 * 1024 * 1024) return toast('الصورة أكبر من 5 ميجا');
+  if (!isImg && f.size > 2 * 1024 * 1024) return toast('التسجيل أكبر من 2 ميجا');
+  const slot = document.querySelector('#ed [data-slot="' + kind + '-' + i + '"]');
+  const paint = p => { if (slot) slot.innerHTML = '<span class="mprog">بيترفع… ' + Math.round(p * 100) + '%</span>'; };
+  paint(0);
+  try {
+    const dur = isImg ? 0 : await audioDur(f);
+    const r = await upMedia(f, kind, dur, paint);
+    if (isImg) { a.image = r.url; a.isize = r.size; }
+    else { a.voice = r.url; a.vdur = r.dur || dur || 0; }
+  } catch (e) { toast(e.message || 'فشل الرفع'); }
+  if (edDraw) edDraw();
+}
+
 function editorHTML() {
   const ex = draft.exams.map((x, i) => `<div class="erow"><input data-k="exams" data-i="${i}" data-f="title" value="${esc(x.title)}" placeholder="اسم المادة أو الموعد"><input data-k="exams" data-i="${i}" data-f="at" type="datetime-local" value="${esc(x.at)}"><input data-k="exams" data-i="${i}" data-f="place" value="${esc(x.place || '')}" placeholder="المكان (اختياري)"><button class="x" data-rm="exams" data-i="${i}" title="حذف">✕</button></div>`).join('');
-  const an = draft.announcements.map((a, i) => `<div class="erow"><textarea data-k="announcements" data-i="${i}" data-f="text" rows="2" placeholder="نص الإعلان">${esc(a.text)}</textarea><input data-k="announcements" data-i="${i}" data-f="at" value="${esc(a.at || '')}" placeholder="التاريخ (اختياري)"><input data-k="announcements" data-i="${i}" data-f="link" value="${esc(a.link || '')}" placeholder="رابط (اختياري)" dir="ltr"><button class="x" data-rm="announcements" data-i="${i}" title="حذف">✕</button></div>`).join('');
+  const an = draft.announcements.map((a, i) => `<div class="erow"><textarea data-k="announcements" data-i="${i}" data-f="text" rows="2" placeholder="نص الإعلان">${esc(a.text)}</textarea><input data-k="announcements" data-i="${i}" data-f="at" value="${esc(a.at || '')}" placeholder="التاريخ (اختياري)"><input data-k="announcements" data-i="${i}" data-f="link" value="${esc(a.link || '')}" placeholder="رابط (اختياري)" dir="ltr"><button class="x" data-rm="announcements" data-i="${i}" title="حذف">✕</button><div class="amed">${mediaSlot(a, i, 'image')}${mediaSlot(a, i, 'voice')}</div></div>`).join('');
   const lk = draft.links.map((l, i) => `<div class="erow"><input data-k="links" data-i="${i}" data-f="title" value="${esc(l.title)}" placeholder="اسم الرابط"><input data-k="links" data-i="${i}" data-f="url" value="${esc(l.url)}" placeholder="https://..." dir="ltr"><input data-k="links" data-i="${i}" data-f="note" value="${esc(l.note || '')}" placeholder="وصف قصير (اختياري)"><button class="x" data-rm="links" data-i="${i}" title="حذف">✕</button></div>`).join('');
   return `<div class="eg"><h4>المواعيد والامتحانات</h4>${ex}<button class="btn add" data-add="exams">+ موعد</button></div>
   <div class="eg"><h4>الإعلانات</h4>${an}<button class="btn add" data-add="announcements">+ إعلان</button></div>
@@ -327,6 +507,18 @@ function editorHTML() {
 function bindEd(draw) {
   document.querySelectorAll('#ed [data-k]').forEach(el => el.oninput = () => { draft[el.dataset.k][+el.dataset.i][el.dataset.f] = el.value; });
   document.querySelectorAll('#ed [data-rm]').forEach(b => b.onclick = () => { draft[b.dataset.rm].splice(+b.dataset.i, 1); draw(); });
+  document.querySelectorAll('#ed [data-pick]').forEach(b => b.onclick = () => pickMedia(+b.dataset.i, b.dataset.pick));
+  document.querySelectorAll('#ed [data-drop]').forEach(b => b.onclick = () => {
+    const a = draft.announcements[+b.dataset.i]; if (!a) return;
+    if (b.dataset.drop === 'image') { delete a.image; delete a.isize; } else { delete a.voice; delete a.vdur; }
+    draw();
+  });
+  document.querySelectorAll('#ed [data-vprev]').forEach(b => b.onclick = () => previewVoice(b.dataset.vprev));
+  document.querySelectorAll('#ed .mthumb').forEach(im => {
+    const dim = im.parentNode.querySelector('[data-dim]');
+    const upd = () => { if (dim && im.naturalWidth) dim.textContent = im.naturalWidth + '×' + im.naturalHeight + (dim.dataset.size ? ' · ' + dim.dataset.size : ''); };
+    if (im.complete && im.naturalWidth) upd(); else im.onload = upd;
+  });
   document.querySelectorAll('#ed [data-add]').forEach(b => b.onclick = () => {
     const k = b.dataset.add;
     draft[k].push(k === 'exams' ? { title: '', at: '', place: '' } : k === 'announcements' ? { text: '', at: '', link: '' } : { title: '', url: '', note: '' });
@@ -340,6 +532,7 @@ function editorModal() {
   <div class="row"><button class="btn pri" id="sv">حفظ</button><button class="btn" id="cx">إغلاق</button></div></div>`;
   document.body.append(m);
   const draw = () => { $('#ed').innerHTML = editorHTML(); bindEd(draw); };
+  edDraw = draw;
   draw();
   $('#cx').onclick = () => m.remove();
   $('#sv').onclick = saveSite;
@@ -550,7 +743,8 @@ function notiItems() {
     const t = nAnnTime(a.at);
     out.push({
       id: 'a' + nHash(a.text), kind: 'ann', title: 'إعلان جديد', body: a.text,
-      meta: t ? nRel(t) : (a.at || 'إعلان'), ts: t || 0, nav: a.link || '', pri: 2, ord: i
+      meta: t ? nRel(t) : (a.at || 'إعلان'), ts: t || 0, nav: a.link || '', pri: 2, ord: i,
+      img: a.image || '', vdur: a.vdur || 0
     });
   });
   out.sort((a, b) => (b.ts - a.ts) || (a.pri - b.pri) || ((a.ord || 0) - (b.ord || 0)));
@@ -571,11 +765,14 @@ function notiSync() {
 }
 function notiRow(x) {
   const un = !nSeen.has(x.id);
+  const chip = x.vdur ? '<span class="nchip">' + MICO.play + durTxt(x.vdur) + '</span>' : '';
+  const thumb = x.img ? '<span class="nthumb"><img src="' + esc(x.img) + '" alt="" loading="lazy" decoding="async"></span>' : '';
   return '<button class="nrow' + (un ? ' un' : '') + '" type="button" data-nid="' + esc(x.id) + '">'
     + '<span class="nico ' + x.kind + '">' + NICON[x.kind] + '</span>'
     + '<span class="ntx"><span class="ntt">' + esc(x.title) + '</span>'
     + '<span class="nbd">' + esc(x.body) + '</span>'
-    + '<span class="nmt">' + esc(x.meta || '') + (un ? '<span class="ndot"></span>' : '') + '</span></span></button>';
+    + '<span class="nmt">' + chip + esc(x.meta || '') + (un ? '<span class="ndot"></span>' : '') + '</span></span>'
+    + thumb + '</button>';
 }
 function notiPaint() {
   const box = $('#notiPanel'); if (!box) return;
