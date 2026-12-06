@@ -296,6 +296,13 @@ async function handle(req, res) {
     return json(res, 201, f);
   }
 
+  const sh = p.match(/^\/f\/([a-f0-9]+)$/);
+  if (sh) {
+    const f = await getFile(sh[1]);
+    if (!f) { res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' }); return res.end('<!doctype html><meta charset="utf-8"><title>مش موجود</title><div style="font-family:Tahoma,sans-serif;direction:rtl;text-align:center;padding:48px;color:#0b3a4a"><h2>الملف مش موجود</h2><p><a href="/" style="color:#1f9d6b">ارجع للرئيسية</a></p></div>'); }
+    return sendFile(req, res, f, false);
+  }
+
   const m = p.match(/^\/api\/files\/([a-f0-9]+)(\/download)?$/);
   if (m) {
     const f = await getFile(m[1]);
