@@ -163,3 +163,39 @@ html[data-theme="dark"] .sheetwrap{background:#02121aa8}
 html[data-theme="dark"] .favlink{background:#ffffff14}
 html[data-theme="dark"] .favlink.has{background:var(--gold);border-color:var(--gold);color:#0b3b4f}
 @media(max-width:560px){.favlink{height:38px;padding:0 11px;gap:4px;font-size:.85rem}.acts .btn.ib{flex:none}}
+
+/* ===== خلفية العناصر العلمية (SVG + CSS بس، بدون JS) ===== */
+:root{--sci:#0b3b4f}
+html[data-theme="dark"]{--sci:#5fe3c0}
+.sci{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;color:var(--sci);opacity:.16}
+html[data-theme="dark"] .sci{opacity:.24}
+.fx{position:absolute;line-height:0}
+.fx svg{display:block}
+.fx-dna{animation:sway 6s ease-in-out infinite alternate}
+.fx-atom{animation:bob 6s ease-in-out infinite alternate}
+.fx-benz{animation:spin 6s linear infinite}
+.fx-flask{animation:bob 6s ease-in-out infinite alternate;animation-delay:-3s}
+.fx-tube{animation:tilt 6s ease-in-out infinite alternate}
+.fx-micro{animation:bob 6s ease-in-out infinite alternate;animation-delay:-3s}
+.spin{animation:spin 6s linear infinite}
+.bub circle{animation:rise 4s ease-in-out infinite}
+.bub circle:nth-child(2){animation-duration:6s;animation-delay:-1.5s}
+.bub circle:nth-child(3){animation-duration:4s;animation-delay:-2.5s}
+.fml{position:absolute;font-family:Cairo,sans-serif;font-weight:800;font-size:19px;letter-spacing:.5px;direction:ltr;opacity:.55;animation:drift 6s ease-in-out infinite alternate}
+.fml sub,.fml sup{font-size:.62em}
+.dot{position:absolute;border-radius:50%;background:currentColor;opacity:.6;animation:drift 6s ease-in-out infinite alternate}
+.dots{position:absolute;inset:0}
+@keyframes bob{from{transform:translateY(-9px)}to{transform:translateY(9px)}}
+@keyframes sway{from{transform:translateY(-8px) rotate(-2deg)}to{transform:translateY(10px) rotate(2deg)}}
+@keyframes spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}
+@keyframes tilt{from{transform:rotate(-6deg) translateY(-6px)}to{transform:rotate(6deg) translateY(6px)}}
+@keyframes rise{0%{transform:translateY(6px);opacity:0}45%{opacity:.9}100%{transform:translateY(-26px);opacity:0}}
+@keyframes drift{from{transform:translateY(0)}to{transform:translateY(-16px)}}
+.hero-sci{position:absolute;inset:0;color:var(--mint);opacity:.22;line-height:0;pointer-events:none}
+.hero-sci .atom{position:absolute;right:-18px;top:-22px;animation:spin 12s linear infinite}
+.hero-sci .benzene{position:absolute;left:150px;bottom:-26px;animation:spin 12s linear infinite reverse}
+.hero-sci .flask{position:absolute;left:40px;bottom:-10px;animation:bob 6s ease-in-out infinite alternate}
+.hero-sci .hs-dna{position:absolute;right:210px;top:-40px;animation:sway 6s ease-in-out infinite alternate}
+.hero-sci svg{display:block}
+@media(max-width:560px){.hero-sci .hs-dna,.hero-sci .flask{display:none}.hero-sci .benzene{left:auto;right:2px;bottom:-34px}}
+@media(prefers-reduced-motion:reduce){.sci *,.hero-sci *{animation:none!important}}
