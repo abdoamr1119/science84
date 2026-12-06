@@ -169,6 +169,7 @@ html[data-theme="dark"] .favlink.has{background:var(--gold);border-color:var(--g
 html[data-theme="dark"]{--sci:#5fe3c0}
 .sci{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;color:var(--sci);opacity:.16}
 html[data-theme="dark"] .sci{opacity:.24}
+html[data-theme="dark"] body{background:transparent}   /* html بيحمل الخلفية في الوضع الليلي، فالعناصر تفضل ظاهرة ورا المحتوى */
 .fx{position:absolute;line-height:0}
 .fx svg{display:block}
 .fx-dna{animation:sway 6s ease-in-out infinite alternate}
