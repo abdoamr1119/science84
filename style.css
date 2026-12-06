@@ -252,7 +252,7 @@ html[data-theme="dark"] .notibtn{background:#ffffff14}
 .nh .nall{border:0;background:transparent;padding:2px 0;font:inherit;font-size:.78rem;color:var(--wel-accent);cursor:pointer;font-weight:600}
 .nh .nall:hover{text-decoration:underline}
 .nlist{max-height:min(60vh,420px);overflow:auto;overscroll-behavior:contain}
-.nrow{display:flex;gap:10px;width:100%;padding:11px 14px;border:0;border-bottom:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;text-align:start;cursor:pointer;transition:background .15s}
+.nrow{display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:0;border-bottom:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;text-align:start;cursor:pointer;transition:background .15s}
 .nrow:last-child{border-bottom:0}
 .nrow.un{background:color-mix(in srgb,var(--mint) 11%,var(--card))}
 .nrow:hover{background:color-mix(in srgb,var(--mint) 18%,var(--card))}
@@ -293,3 +293,63 @@ html[data-theme="dark"] .nico.date{color:#a9bcff}
 .pch{display:inline-flex;align-items:center;gap:5px;background:color-mix(in srgb,var(--mint) 14%,var(--card));border:1px solid color-mix(in srgb,var(--mint) 40%,var(--line));color:var(--ink);border-radius:99px;padding:5px 11px;font-size:.79rem;font-weight:600}
 .pch svg{width:14px;height:14px;fill:none;stroke:var(--wel-accent);stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .pushsheet .pnote{margin:10px 0 0;color:var(--muted);font-size:.78rem;line-height:1.6}
+
+
+/* ===== مرفقات الإعلانات: صورة + تسجيل صوتي ===== */
+.ann .atx{line-height:1.7}
+.aimg{display:block;width:100%;margin:10px 0 0;padding:0;border:0;background:#0b2a38;border-radius:12px;overflow:hidden;cursor:zoom-in;aspect-ratio:16/9;-webkit-tap-highlight-color:transparent}
+.aimg img{width:100%;height:100%;object-fit:cover;display:block}
+.aimg:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+.avoice{display:inline-flex;align-items:center;gap:9px;margin-top:10px;padding:5px 12px 5px 6px;border-radius:999px;background:color-mix(in srgb,var(--mint) 16%,var(--card));border:1px solid color-mix(in srgb,var(--mint) 42%,var(--line));max-width:100%}
+.vplay{flex:none;width:34px;height:34px;border-radius:99px;border:0;background:#22c7a0;color:#062430;display:grid;place-items:center;cursor:pointer;transition:transform .12s,background .15s}
+.vplay:hover{transform:scale(1.05)}
+.vplay svg{width:15px;height:15px;fill:currentColor;stroke:none}
+.avoice.playing .vplay{background:#0fa383;color:#fff}
+.vwave{display:flex;align-items:center;gap:2px;height:22px;overflow:hidden}
+.vwave i{display:block;flex:none;width:2px;border-radius:2px;height:var(--h,40%);background:color-mix(in srgb,var(--mint) 42%,var(--line))}
+.vwave i.on{background:#12a888}
+.vdur{font-size:.76rem;font-weight:700;color:var(--deep);font-variant-numeric:tabular-nums;min-width:30px;text-align:center}
+html[data-theme="dark"] .vwave i{background:#265e58}
+html[data-theme="dark"] .vwave i.on{background:var(--mint)}
+html[data-theme="dark"] .vdur{color:var(--mint)}
+@media(max-width:430px){.avoice{gap:7px;padding:4px 10px 4px 5px}.vplay{width:30px;height:30px}}
+
+/* صورة الإعلان بالحجم الكامل */
+.zoom{position:fixed;inset:0;z-index:60;display:none;place-items:center;padding:16px;background:#04141bd9;-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+.zoom.on{display:grid}
+.zoom img{max-width:96vw;max-height:88vh;width:auto;height:auto;border-radius:12px;box-shadow:0 24px 70px #0009;background:#fff}
+.zoom .zx{position:absolute;top:14px;left:14px;width:40px;height:40px;border-radius:99px;border:0;background:#ffffff26;color:#fff;font:inherit;font-size:1rem;line-height:1;cursor:pointer;display:grid;place-items:center}
+.zoom .zx:hover{background:#ffffff3d}
+html.zoom-open{overflow:hidden}
+
+/* الجرس: صورة مصغّرة + شريحة المدة */
+.nthumb{flex:none;width:44px;height:44px;border-radius:10px;overflow:hidden;background:color-mix(in srgb,var(--line) 60%,var(--card))}
+.nthumb img{width:100%;height:100%;object-fit:cover;display:block}
+.nchip{display:inline-flex;align-items:center;gap:3px;padding:1px 7px;border-radius:99px;background:color-mix(in srgb,var(--mint) 24%,var(--card));color:#12896a;font-weight:800;font-size:.72rem;font-variant-numeric:tabular-nums}
+.nchip svg{width:9px;height:9px;fill:currentColor;stroke:none}
+html[data-theme="dark"] .nchip{color:var(--mint)}
+@media(max-width:430px){.nthumb{width:40px;height:40px}}
+
+/* إدارة المحتوى: خانات الصورة والتسجيل */
+.amed{display:grid;grid-template-columns:1fr 1fr;gap:8px;flex:1 1 100%;margin-top:4px}
+.mslot{display:flex;align-items:center;gap:7px;min-height:54px;min-width:0;padding:6px 7px;border:1px dashed var(--line);border-radius:12px;background:#fff}
+.mslot.has{border-style:solid}
+.madd{display:flex;align-items:center;gap:8px;width:100%;min-height:40px;padding:2px 3px;border:0;background:transparent;color:var(--ink);font:inherit;text-align:start;cursor:pointer}
+.madd .mic{flex:none;width:24px;height:24px;color:var(--deep);display:grid;place-items:center}
+.madd svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.madd>span:last-child{display:flex;flex-direction:column;line-height:1.25;font-size:.85rem;font-weight:600;min-width:0}
+.madd small{color:var(--muted);font-size:.71rem;font-weight:400}
+.mthumb{flex:none;width:42px;height:42px;border-radius:9px;object-fit:cover;background:var(--line)}
+.mmeta{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3}
+.mmeta b{font-size:.84rem}
+.mmeta small{color:var(--muted);font-size:.71rem;unicode-bidi:isolate}
+.mbtn{flex:none;padding:4px 8px;font-size:.76rem}
+.mprog{padding:0 8px;color:var(--muted);font-size:.8rem}
+.mslot.v{flex-wrap:wrap}
+.mslot.v .vplay.sm{width:28px;height:28px}
+.mslot.v .vplay.sm svg{width:12px;height:12px}
+.mslot.v .vwave.sm{height:18px}
+.mslot.v .vdur{min-width:0;font-size:.72rem}
+html[data-theme="dark"] .mslot{background:var(--card)}
+html[data-theme="dark"] .madd .mic{color:var(--mint)}
+@media(max-width:560px){.amed{grid-template-columns:1fr}}
