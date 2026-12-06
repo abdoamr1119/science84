@@ -312,7 +312,7 @@ function sniffMedia(kind, buf) {
   if (buf.length > 12 && buf.slice(4, 8).toString('latin1') === 'ftyp') return 'audio/mp4';
   return '';
 }
-const EXT_OF = { 'image/jpeg': 'jpg', 'image/png': 'png', 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a' };
+const EXT_OF = { 'image/jpeg': 'jpg', 'image/png': 'png', 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a' }; 
 
 async function putMedia(name, buf, mime) {
   if (!CLOUD) {
