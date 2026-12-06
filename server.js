@@ -73,7 +73,8 @@ const SECTIONS = [
     { id: 'optics', ar: 'OPTICS' },
     { id: 'modern-physics', ar: 'MODERN PHYSICS' },
     { id: 'lab205', ar: 'عملي 205' },
-    { id: 'radiation', ar: 'فيزياء اشعاعية' }
+    { id: 'radiation', ar: 'فيزياء اشعاعية' },
+    { id: 'biophysics', ar: 'الفيزياء الحيوية' }
   ] },
   { id: 'zoology', ar: 'قسم علم الحيوان', en: 'Zoology', subs: [
     { id: 'cell-biology', ar: 'CELL BIOLOGY' },
