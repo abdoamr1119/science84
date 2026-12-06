@@ -195,6 +195,8 @@ async function handle(req, res) {
   const url = new URL(req.url, 'http://x');
   const p = decodeURIComponent(url.pathname);
 
+  if (p === '/api/health') return json(res, 200, { ok: true, pid: process.pid, uptime: Math.round(process.uptime()) });
+
   if (p === '/api/config') return json(res, 200, { needsCode: !!CODE, storage: CLOUD ? 'cloud' : 'local', sections: SECTIONS, types: TYPES });
 
   if (p === '/api/site' && req.method === 'GET') {
