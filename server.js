@@ -1,5 +1,6 @@
 // خادم بدون مكتبات خارجية. تشغيل: node server.js
-// التخزين: Supabase (سحابي دائم) لو SUPABASE_URL + SUPABASE_KEY موجودين، وإلا تخزين محلي على القرص.
+// التخزين: Supabase (سحابي دائم). السيرفر بيرفض يشتغل من غير SUPABASE_URL + SUPABASE_KEY
+// إلا لو اتحدد ALLOW_LOCAL_STORAGE=1 (للتشغيل المحلي بس).
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 
 const PORT = process.env.PORT || 3000;
@@ -9,6 +10,21 @@ const SB_KEY = process.env.SUPABASE_KEY || '';
 const BUCKET = process.env.SUPABASE_BUCKET || 'files';
 const CLOUD = !!(SB_URL && SB_KEY);
 const MAX = 50 * 1024 * 1024;
+
+// ===== حماية: ممنوع الوقوع على التخزين المحلي بصمت =====
+// على الاستضافة القرص مؤقت (بيتمسح مع كل إعادة نشر أو سكون)، فلو SUPABASE_URL/SUPABASE_KEY
+// ناقصين كان السيرفر بيشتغل على القرص المحلي والملفات بتضيع. دلوقتي بيقف ويقول السبب.
+const LOCAL_OK = process.env.ALLOW_LOCAL_STORAGE === '1'
+  || process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'dev';
+if (!CLOUD && !LOCAL_OK) {
+  const missing = [!SB_URL && 'SUPABASE_URL', !SB_KEY && 'SUPABASE_KEY'].filter(Boolean).join(' و ');
+  console.error('✗ السيرفر وقف: التخزين السحابي مش متظبط (' + missing + ' ناقص).');
+  console.error('  التشغيل على الاستضافة من غير تخزين سحابي معناه إن الملفات هتضيع مع أول إعادة نشر أو سكون.');
+  console.error('  ظبّط SUPABASE_URL و SUPABASE_KEY في إعدادات الاستضافة.');
+  console.error('  للتشغيل على جهازك بتخزين محلي: ALLOW_LOCAL_STORAGE=1 node server.js');
+  process.exit(1);
+}
+if (!CLOUD) console.warn('⚠ تخزين محلي (ALLOW_LOCAL_STORAGE=1) — الملفات على القرص، للتشغيل المحلي بس.');
 
 const DATA = process.env.DATA_DIR || path.join(__dirname, 'data');
 const LOCAL_DB = path.join(DATA, 'files.json'), LOCAL_UP = path.join(DATA, 'uploads');
