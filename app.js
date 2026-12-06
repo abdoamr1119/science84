@@ -430,10 +430,17 @@ load();
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); evt = e; sync(); });
   window.addEventListener('appinstalled', () => { evt = null; try { localStorage.setItem(KEY, '1'); } catch (e) {} close(); sync(); });
 
-  setTimeout(() => {
+  /* هل ينفع نسأل عن التثبيت دلوقتي؟ (مش متثبت، مش اتقفل قبل كده، المتصفح بيدعمه، وشاشة موبايل) */
+  function canAsk() {
     let seen = false; try { seen = !!localStorage.getItem(KEY); } catch (e) {}
-    if (window.welShown) return;   /* شاشة الترحيب ظهرت في الزيارة دي، مش هنفتح الاتنين ورا بعض */
-    if (!standalone && !seen && (evt || ios) && matchMedia('(max-width:820px)').matches) open();
+    return !standalone && !seen && !!(evt || ios) && matchMedia('(max-width:820px)').matches;
+  }
+  /* بتتنادى بعد شاشة الترحيب: نفس الزيارة، وورا بعضها مش مع بعض */
+  window.instAfterWelcome = function () { if (canAsk()) open(); };
+
+  setTimeout(() => {
+    if (window.welShown) return;   /* الترحيب ظهر في الزيارة دي، ورسالة التثبيت بتيجي بعده من زرار «يلا نبدأ» */
+    if (canAsk()) open();
   }, 2600);
 })();
 
@@ -465,7 +472,11 @@ load();
   }
   const x = d.querySelector('#welX'), go = d.querySelector('#welGo');
   if (x) x.addEventListener('click', shut);
-  if (go) go.addEventListener('click', shut);
+  if (go) go.addEventListener('click', () => {
+    shut();
+    /* «يلا نبدأ»: الترحيب يقفل الأول، وبعده على طول رسالة التثبيت في نفس الزيارة */
+    setTimeout(() => { if (window.instAfterWelcome) window.instAfterWelcome(); }, 200);
+  });
   d.addEventListener('click', e => { if (e.target === d) shut(); });
   addEventListener('keydown', e => { if (e.key === 'Escape' || e.key === 'Esc') shut(); });
   setTimeout(show, 400);
