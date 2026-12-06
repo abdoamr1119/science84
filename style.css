@@ -232,3 +232,64 @@ html[data-theme="dark"] .welgo{background:var(--mint);color:#062430}
 @media(max-width:560px){.welcard{padding:18px 16px 14px;border-radius:24px}.welh2{font-size:1.32rem}.welsteps{gap:11px}.welsteps li{padding:10px 12px}.wellogo{width:64px;height:64px;margin-bottom:10px}.wellogo img{width:52px;height:52px}.welgo{padding:13px}}
 @media(max-height:720px){.welcard{padding:14px 14px 12px}.wellogo{width:50px;height:50px;margin:0 auto 8px;box-shadow:0 0 0 6px var(--card),0 6px 16px #0b3b4f22}.wellogo img{width:40px;height:40px}.welhi{font-size:.88rem}.welh2{font-size:1.16rem;margin-top:4px}.welsub{margin:5px 0 10px;font-size:.8rem}.welsteps{gap:8px}.welsteps li{padding:7px 11px}.welsteps b{font-size:.85rem}.welsteps small{font-size:.73rem}.welsteps .n{width:25px;height:25px;font-size:.76rem}.welgo{margin-top:12px;padding:11px;font-size:.95rem}.welcredit{margin-top:8px;font-size:.72rem}}
 @media(prefers-reduced-motion:reduce){.welcard{animation:none}}
+
+/* ===== جرس الإشعارات (في الهيدر جنب النجمة) ===== */
+.notibtn{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;padding:0;border-radius:99px;background:#ffffff1c;border:1px solid #ffffff30;color:#cfe6e0;cursor:pointer;transition:background .2s,border-color .2s,color .2s;-webkit-tap-highlight-color:transparent}
+.notibtn:hover{background:#ffffff2b;border-color:#5fe3c0aa;color:#fff}
+.notibtn:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+.notibtn svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.notibtn.has{background:#5fe3c026;border-color:#5fe3c059;color:#fff}
+.notibtn .nb{position:absolute;top:-5px;left:-5px;min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:var(--mint);color:#062430;font-size:.68rem;font-weight:800;line-height:18px;text-align:center;box-shadow:0 0 0 2px var(--deep)}
+html[data-theme="dark"] .notibtn{background:#ffffff14}
+@media(max-width:560px){.notibtn{width:38px;height:38px}.notibtn svg{width:18px;height:18px}}
+
+.notiwrap{position:fixed;inset:0;z-index:24}
+.notiwrap[hidden]{display:none}
+.noti{position:absolute;width:376px;max-width:calc(100vw - 24px);background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:18px;box-shadow:0 18px 44px #0b3b4f2e;overflow:hidden;animation:npop .16s ease}
+@keyframes npop{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+.nh{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 15px;border-bottom:1px solid var(--line)}
+.nh b{font-size:.97rem}
+.nh .nall{border:0;background:transparent;padding:2px 0;font:inherit;font-size:.78rem;color:var(--wel-accent);cursor:pointer;font-weight:600}
+.nh .nall:hover{text-decoration:underline}
+.nlist{max-height:min(60vh,420px);overflow:auto;overscroll-behavior:contain}
+.nrow{display:flex;gap:10px;width:100%;padding:11px 14px;border:0;border-bottom:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;text-align:start;cursor:pointer;transition:background .15s}
+.nrow:last-child{border-bottom:0}
+.nrow.un{background:color-mix(in srgb,var(--mint) 11%,var(--card))}
+.nrow:hover{background:color-mix(in srgb,var(--mint) 18%,var(--card))}
+.nico{flex:none;width:36px;height:36px;border-radius:11px;display:grid;place-items:center}
+.nico svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.nico.ann{background:color-mix(in srgb,var(--mint) 26%,var(--card));color:#12896a}
+.nico.file{background:color-mix(in srgb,var(--gold) 30%,var(--card));color:#a97700}
+.nico.date{background:color-mix(in srgb,#7c9cf5 26%,var(--card));color:#3a5bd0}
+html[data-theme="dark"] .nico.ann{color:var(--mint)}
+html[data-theme="dark"] .nico.file{color:var(--gold)}
+html[data-theme="dark"] .nico.date{color:#a9bcff}
+.ntx{flex:1;min-width:0}
+.ntt{display:block;font-weight:700;font-size:.9rem;line-height:1.45}
+.nbd{color:var(--muted);font-size:.81rem;line-height:1.5;margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.nmt{color:var(--muted);font-size:.73rem;margin-top:4px;display:flex;align-items:center;gap:5px}
+.ndot{width:7px;height:7px;border-radius:50%;background:#17c08e;flex:none}
+.nfoot{display:block;width:100%;padding:11px;border:0;border-top:1px solid var(--line);background:var(--card);color:var(--wel-accent);font:inherit;font-size:.83rem;font-weight:700;text-align:center;text-decoration:none;cursor:pointer}
+.nfoot:hover{background:color-mix(in srgb,var(--mint) 10%,var(--card))}
+.nempty{padding:26px 18px;text-align:center;color:var(--muted);font-size:.86rem}
+.nhandle{display:none}
+@media(max-width:560px){
+  .notiwrap{background:#0b2a3899;-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}
+  html[data-theme="dark"] .notiwrap{background:#02121aa8}
+  .noti{left:0;right:0;bottom:0;top:auto;width:100%;max-width:520px;margin:0 auto;border-radius:22px 22px 0 0;max-height:86dvh;display:flex;flex-direction:column;animation:nup .24s ease}
+  .nlist{max-height:none;flex:1}
+  .nhandle{display:block;width:44px;height:4px;border-radius:99px;background:var(--line);margin:8px auto 0}
+  html.noti-open{overflow:hidden}
+  @keyframes nup{from{transform:translateY(40px)}to{transform:none}}
+}
+
+/* صفحة كل الإشعارات */
+.npage{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.npage .nrow{padding:13px 16px}
+
+/* ===== بطاقة إذن الإشعارات ===== */
+.pushsheet .sh-ic{background:var(--deep)}
+.pchips{display:flex;gap:7px;justify-content:center;flex-wrap:wrap;margin:0 0 14px}
+.pch{display:inline-flex;align-items:center;gap:5px;background:color-mix(in srgb,var(--mint) 14%,var(--card));border:1px solid color-mix(in srgb,var(--mint) 40%,var(--line));color:var(--ink);border-radius:99px;padding:5px 11px;font-size:.79rem;font-weight:600}
+.pch svg{width:14px;height:14px;fill:none;stroke:var(--wel-accent);stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.pushsheet .pnote{margin:10px 0 0;color:var(--muted);font-size:.78rem;line-height:1.6}
