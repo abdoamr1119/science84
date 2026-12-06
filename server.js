@@ -11,6 +11,13 @@ const BUCKET = process.env.SUPABASE_BUCKET || 'files';
 const CLOUD = !!(SB_URL && SB_KEY);
 const MAX = 50 * 1024 * 1024;
 
+// ===== الإشعارات الخارجية (Web Push): محتاجة مفاتيح VAPID في متغيرات البيئة =====
+// VAPID_PUBLIC_KEY (base64url) و VAPID_PRIVATE_KEY (PEM أو base64url) و VAPID_SUBJECT اختياري
+const VAPID_PUB = (process.env.VAPID_PUBLIC_KEY || '').trim();
+const VAPID_PRIV = (process.env.VAPID_PRIVATE_KEY || '').trim();
+const VAPID_SUBJECT = (process.env.VAPID_SUBJECT || 'mailto:noreply@84-material-by-abdo.abasthan.app').trim();
+const PUSH_ON = !!(VAPID_PUB && VAPID_PRIV);
+
 // ===== حماية: ممنوع الوقوع على التخزين المحلي بصمت =====
 // على الاستضافة القرص مؤقت (بيتمسح مع كل إعادة نشر أو سكون)، فلو SUPABASE_URL/SUPABASE_KEY
 // ناقصين كان السيرفر بيشتغل على القرص المحلي والملفات بتضيع. دلوقتي بيقف ويقول السبب.
@@ -144,6 +151,56 @@ async function writeSite(data) {
   if (!up.ok) throw new Error('site_save_failed ' + JSON.stringify(up.body));
 }
 
+// اشتراكات الإشعارات (زي محتوى الصفحة: في Supabase أو على القرص محليًا)
+const SUBS_PATH = '_site/push-subs.json';
+async function readSubs() {
+  if (!CLOUD) {
+    try { const a = JSON.parse(fs.readFileSync(path.join(DATA, 'push-subs.json'), 'utf8')); return Array.isArray(a) ? a : []; } catch { return []; }
+  }
+  const r = await sb('/storage/v1/object/' + BUCKET + '/' + SUBS_PATH + '?cb=' + Date.now());
+  return Array.isArray(r.body) ? r.body : [];
+}
+async function writeSubs(list) {
+  const body = JSON.stringify(list);
+  if (!CLOUD) {
+    fs.mkdirSync(DATA, { recursive: true });
+    fs.writeFileSync(path.join(DATA, 'push-subs.json'), body);
+    return;
+  }
+  const up = await sb('/storage/v1/object/' + BUCKET + '/' + SUBS_PATH, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-upsert': 'true', 'cache-control': 'max-age=0, no-store' }, body });
+  if (!up.ok) throw new Error('subs_save_failed');
+}
+function cleanSub(x) {
+  if (!x || typeof x !== 'object') return null;
+  const endpoint = String(x.endpoint || '').trim().slice(0, 700);
+  const k = (x.keys && typeof x.keys === 'object') ? x.keys : {};
+  const p256dh = String(k.p256dh || '').trim(), auth = String(k.auth || '').trim();
+  if (!/^https:\/\//i.test(endpoint) || !p256dh || !auth) return null;
+  return { endpoint, keys: { p256dh: p256dh.slice(0, 200), auth: auth.slice(0, 100) }, at: new Date().toISOString() };
+}
+// بيتبعت بس للإعلانات والمواعيد. الملفات الجديدة مبتطلعش بره الموقع (بتتحسب في الجرس بس)
+async function pushSend(msg) {
+  if (!PUSH_ON) return { ok: false, reason: 'vapid_missing' };
+  let wp = null;
+  try { wp = require('./push.js'); } catch (e) { console.error('push.js', e.message); return { ok: false, reason: 'sender_missing' }; }
+  const list = await readSubs();
+  if (!list.length) return { ok: true, sent: 0, total: 0 };
+  const payload = JSON.stringify(msg);
+  const alive = [];
+  let sent = 0;
+  for (const sub of list) {
+    try {
+      const r = await wp.send(sub, payload, { publicKey: VAPID_PUB, privateKey: VAPID_PRIV, subject: VAPID_SUBJECT });
+      if (r.status === 404 || r.status === 410) continue;   /* الاشتراك اتشال من المتصفح */
+      alive.push(sub);
+      if (r.ok) sent++;
+      else console.error('push', r.status, r.error);
+    } catch (e) { console.error('push', e.message); alive.push(sub); }
+  }
+  if (alive.length !== list.length) { try { await writeSubs(alive); } catch (e) {} }
+  return { ok: true, sent, total: list.length };
+}
+
 async function sb(p, opts = {}) {
   const r = await fetch(SB_URL + p, { ...opts, headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, ...(opts.headers || {}) } });
   const text = await r.text();
@@ -223,6 +280,24 @@ async function handle(req, res) {
 
   if (p === '/api/config') return json(res, 200, { needsCode: !!CODE, storage: CLOUD ? 'cloud' : 'local', sections: SECTIONS, types: TYPES });
 
+  if (p === '/api/push/status') return json(res, 200, { enabled: PUSH_ON, key: VAPID_PUB || null });
+
+  if (p === '/api/push/subscribe' && req.method === 'POST') {
+    const buf = await readBody(req, 16384);
+    if (!buf) return json(res, 413, { error: 'البيانات كبيرة' });
+    let body = null;
+    try { body = JSON.parse(buf.toString('utf8')); } catch { return json(res, 400, { error: 'البيانات غلط' }); }
+    const sub = cleanSub(body);
+    if (!sub) return json(res, 400, { error: 'الاشتراك غلط' });
+    try {
+      const list = await readSubs();
+      const next = list.filter(x => x && x.endpoint !== sub.endpoint);
+      next.push(sub);
+      await writeSubs(next.slice(-3000));
+    } catch (e) { console.error(e); return json(res, 502, { error: 'مش قادر أحفظ الاشتراك دلوقتي' }); }
+    return json(res, 200, { ok: true, enabled: PUSH_ON });
+  }
+
   if (p === '/api/site' && req.method === 'GET') {
     try { return json(res, 200, await readSite()); } catch (e) { console.error(e); return json(res, 200, cleanSite(null)); }
   }
@@ -235,7 +310,25 @@ async function handle(req, res) {
     let body = null;
     try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return json(res, 400, { error: 'البيانات غلط' }); }
     const data = cleanSite(body);
+    let prev = null;
+    try { prev = await readSite(); } catch (e) {}
     try { await writeSite(data); } catch (e) { console.error(e); return json(res, 502, { error: 'مش قادر أحفظ دلوقتي' }); }
+    /* إشعار خارجي للإعلان الجديد أو الميعاد الجديد بس */
+    if (prev) {
+      try {
+        const oldA = new Set((prev.announcements || []).map(a => a.text));
+        const oldE = new Set((prev.exams || []).map(e => e.title + '|' + e.at));
+        const jobs = [];
+        (data.announcements || []).forEach(a => { if (!oldA.has(a.text)) jobs.push({ title: 'إعلان جديد', body: a.text.slice(0, 160), url: '/', tag: 's84-ann' }); });
+        (data.exams || []).forEach(e => {
+          if (oldE.has(e.title + '|' + e.at)) return;
+          const d = new Date(e.at);
+          const when = isNaN(d) ? e.at : d.toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' });
+          jobs.push({ title: 'ميعاد جديد: ' + e.title, body: when + (e.place ? ' · ' + e.place : ''), url: '/', tag: 's84-date' });
+        });
+        for (const j of jobs) await pushSend(j);
+      } catch (e) { console.error('push', e.message); }
+    }
     return json(res, 200, data);
   }
 
