@@ -208,6 +208,167 @@ async function writeSubs(list) {
   const up = await sb('/storage/v1/object/' + BUCKET + '/' + SUBS_PATH, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-upsert': 'true', 'cache-control': 'max-age=0, no-store' }, body });
   if (!up.ok) throw new Error('subs_save_failed');
 }
+// ===== إحصائيات الزيارات: أرقام مجهولة بس، في نفس مكان تخزين المحتوى =====
+// مفيش أسماء ولا إيميلات ولا عناوين IP، ومفيش سجل تصفح لحد. اللي بيتحفظ:
+// عدّاد لكل يوم، وبصمة مختصرة (هاش) لكل جهاز عشان نقدر نقول «أجهزة مختلفة».
+// العدّادات في الذاكرة وبتتحفظ على التخزين كل شوية، والقراءة بكود الرفع بس.
+const STATS_PATH = '_site/stats.json';
+const LOCAL_STATS = path.join(DATA, 'stats.json');
+const STATS_KEEP = 95;          // آخر 95 يوم وبس، والباقي بيتشال
+const STATS_DEV_CAP = 6000;     // أقصى عدد بصمات أجهزة بنحفظها في اليوم الواحد
+const STATS_TZ = 'Africa/Cairo';
+const STATS_FLUSH_MS = 6000;
+
+let stats = null, statsLoad = null, statsDirty = false, statsTimer = null, statsBusy = false, statsNoWrite = false;
+const hitSeen = new Map();
+
+/* يوم القاهرة مش يوم السيرفر: الحدود بتتغير مع التوقيت الصيفي، وIntl بيتعامل معاها */
+function cairoDay(t) {
+  const p = new Intl.DateTimeFormat('en-GB', { timeZone: STATS_TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(t == null ? Date.now() : t));
+  const g = k => (p.find(x => x.type === k) || {}).value || '';
+  return g('year') + '-' + g('month') + '-' + g('day');
+}
+const blankDay = () => ({ v: 0, d: [], s: {}, f: {} });
+function cleanStats(o) {
+  const src = o && typeof o === 'object' && !Array.isArray(o) ? o : null;
+  if (!src) return null;
+  const out = {
+    v: 1,
+    salt: /^[a-f0-9]{16,64}$/i.test(String(src.salt || '')) ? String(src.salt) : crypto.randomBytes(12).toString('hex'),
+    days: {}
+  };
+  const days = src.days && typeof src.days === 'object' && !Array.isArray(src.days) ? src.days : {};
+  for (const k of Object.keys(days).slice(0, 400)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) continue;
+    const x = days[k] && typeof days[k] === 'object' ? days[k] : {};
+    const d = blankDay();
+    d.v = Math.max(0, Math.min(1e9, Math.round(Number(x.v) || 0)));
+    d.d = (Array.isArray(x.d) ? x.d : []).slice(0, STATS_DEV_CAP)
+      .filter(h => /^[a-f0-9]{8,32}$/i.test(String(h))).map(h => String(h).toLowerCase());
+    for (const s of Object.keys(x.s && typeof x.s === 'object' ? x.s : {}).slice(0, 200)) {
+      const n = Math.round(Number(x.s[s]) || 0);
+      if (n > 0 && SECTIONS.some(v => v.id === s)) d.s[s] = n;
+    }
+    for (const f of Object.keys(x.f && typeof x.f === 'object' ? x.f : {}).slice(0, 5000)) {
+      const n = Math.round(Number(x.f[f]) || 0);
+      if (n > 0 && /^[a-f0-9]{8,24}$/i.test(f)) d.f[f] = n;
+    }
+    out.days[k] = d;
+  }
+  return out;
+}
+async function readStatsFile() {
+  if (!CLOUD) {
+    try { return { ok: true, data: cleanStats(JSON.parse(fs.readFileSync(LOCAL_STATS, 'utf8'))) }; }
+    catch (e) { return { ok: e.code === 'ENOENT', data: null }; }
+  }
+  const r = await sb('/storage/v1/object/' + BUCKET + '/' + STATS_PATH + '?cb=' + Date.now());
+  if (r.ok && r.body && typeof r.body === 'object') return { ok: true, data: cleanStats(r.body) };
+  const missing = r.status === 404 || !!(r.body && (r.body.error === 'not_found' || r.body.error === 'Not found'));
+  return { ok: missing, data: null };
+}
+async function writeStatsFile(o) {
+  const body = JSON.stringify(o);
+  if (!CLOUD) { fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(LOCAL_STATS, body); return; }
+  const up = await sb('/storage/v1/object/' + BUCKET + '/' + STATS_PATH, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-upsert': 'true', 'cache-control': 'max-age=0, no-store' }, body });
+  if (!up.ok) throw new Error('stats_save_failed ' + JSON.stringify(up.body));
+}
+/* لو مقدرناش نقرا الأرقام القديمة من التخزين، بنوقف التسجيل في التشغيل ده
+   بدل ما نكتب فوقها أصفار — الأرقام الحقيقية أهم من يوم ناقص. */
+async function ensureStats() {
+  if (stats) return stats;
+  if (!statsLoad) statsLoad = (async () => {
+    const r = await readStatsFile();
+    if (!r.ok) { statsNoWrite = true; console.error('stats: تعذّرت قراءة الأرقام، التسجيل متوقف في التشغيل ده'); return null; }
+    stats = r.data || { v: 1, salt: crypto.randomBytes(12).toString('hex'), days: {} };
+    return stats;
+  })().finally(() => { statsLoad = null; });
+  return statsLoad;
+}
+function trimStats(o) {
+  const keys = Object.keys(o.days).sort();
+  while (keys.length > STATS_KEEP) delete o.days[keys.shift()];
+}
+function scheduleStatsFlush() {
+  if (statsTimer) return;
+  statsTimer = setTimeout(() => { statsTimer = null; flushStats(); }, STATS_FLUSH_MS);
+  if (statsTimer.unref) statsTimer.unref();
+}
+async function flushStats() {
+  if (!stats || !statsDirty || statsNoWrite) return;
+  if (statsBusy) { scheduleStatsFlush(); return; }
+  statsBusy = true; statsDirty = false;
+  try { trimStats(stats); await writeStatsFile(stats); }
+  catch (e) { console.error('stats_save', e.message); statsDirty = true; scheduleStatsFlush(); }
+  finally { statsBusy = false; }
+}
+/* بصمة الجهاز: الهاش بس اللي بيتحفظ، ومعاه ملح السيرفر، فمش بيرجع لأي جهاز بعينه */
+function devHash(dev) {
+  const s = String(dev || '').trim().slice(0, 80);
+  if (!/^[A-Za-z0-9]{8,80}$/.test(s)) return '';
+  return crypto.createHmac('sha256', String(stats.salt || 's84')).update(s).digest('hex').slice(0, 12);
+}
+/* v = زيارة (صفحة اتفتحت) · s = قسم اتفتح · f = ملف اتفتح أو اتحمّل */
+function recordHit(kind, val, dev) {
+  const st = stats;
+  if (!st || statsNoWrite) return false;
+  const h = devHash(dev);
+  if (!h) return false;
+  const now = Date.now();
+  const gate = h + '|' + Math.floor(now / 60000);
+  const n = (hitSeen.get(gate) || 0) + 1;
+  if (n > 150) return false;                       /* سقف بسيط ضد التضخيم */
+  hitSeen.set(gate, n);
+  if (hitSeen.size > 30000) hitSeen.clear();
+  const key = cairoDay(now);
+  const d = st.days[key] || (st.days[key] = blankDay());
+  if (kind === 'v') {
+    d.v++;
+    if (d.d.length < STATS_DEV_CAP && d.d.indexOf(h) < 0) d.d.push(h);
+  } else if (kind === 's') {
+    if (!SECTIONS.some(x => x.id === val)) return false;
+    d.s[val] = (d.s[val] || 0) + 1;
+  } else if (kind === 'f') {
+    if (!/^[a-f0-9]{8,24}$/i.test(String(val || ''))) return false;
+    const f = String(val).toLowerCase();
+    d.f[f] = (d.f[f] || 0) + 1;
+  } else return false;
+  statsDirty = true;
+  scheduleStatsFlush();
+  return true;
+}
+/* آخر n يوم في القاهرة، الأحدث في الآخر */
+function dayKeysBack(n, base) {
+  const out = [];
+  const t = base == null ? Date.now() : base;
+  for (let i = n - 1; i >= 0; i--) {
+    const k = cairoDay(t - i * 86400000);
+    if (out.indexOf(k) < 0) out.push(k);
+  }
+  return out;
+}
+function aggregate(days, n) {
+  const keys = dayKeysBack(n), devs = new Set();
+  const sec = {}, fil = {};
+  let visits = 0, fileOpens = 0;
+  for (const k of keys) {
+    const d = days[k]; if (!d) continue;
+    visits += d.v || 0;
+    for (const h of d.d || []) devs.add(h);
+    for (const s in d.s || {}) sec[s] = (sec[s] || 0) + d.s[s];
+    for (const f in d.f || {}) { fil[f] = (fil[f] || 0) + d.f[f]; fileOpens += d.f[f]; }
+  }
+  const top = (o, max) => Object.keys(o).map(k => [k, o[k]]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, max);
+  const all = Object.keys(days).sort();
+  return {
+    keys,
+    visits, devices: devs.size, fileOpens,
+    sections: top(sec, 5).map(x => ({ id: x[0], n: x[1] })),
+    files: top(fil, 5).map(x => ({ id: x[0], n: x[1] })),
+    firstDay: all.length ? all[0] : null
+  };
+}
+
 function cleanSub(x) {
   if (!x || typeof x !== 'object') return null;
   const endpoint = String(x.endpoint || '').trim().slice(0, 700);
@@ -428,6 +589,44 @@ async function handle(req, res) {
     return json(res, 200, { ok: true });
   }
 
+  /* تسجيل زيارة: بيتبعت من المتصفح من غير أي كود، وبيتحول لعدّاد مجهول على طول */
+  if (p === '/api/hit' && req.method === 'POST') {
+    const buf = await readBody(req, 4096);
+    if (!buf) return json(res, 413, { error: 'البيانات كبيرة' });
+    let body = null;
+    try { body = JSON.parse(buf.toString('utf8')); } catch { return json(res, 400, { error: 'البيانات غلط' }); }
+    try { await ensureStats(); } catch (e) { console.error('stats', e.message); }
+    const ok = recordHit(String(body && body.k || ''), String(body && body.v || ''), req.headers['x-dev']);
+    return json(res, 200, { ok: !!ok });
+  }
+
+  /* أرقام الزيارات: بكود الرفع بس — نفس كود إدارة المحتوى، ومفيش أي تفصيل عن أي زائر */
+  if (p === '/api/stats' && req.method === 'GET') {
+    if (!authed(req)) return json(res, 401, { error: 'الكود غلط' });
+    const r = url.searchParams.get('range') || '7';
+    const n = r === 'today' ? 1 : r === '30' ? 30 : 7;
+    try { await ensureStats(); } catch (e) { console.error('stats', e.message); }
+    if (!stats) return json(res, 200, { range: r, days: n, at: new Date().toISOString(), total: { visits: 0, devices: 0, files: 0 }, week: dayKeysBack(7).map(d => ({ d, n: 0 })), sections: [], files: [], firstDay: null, empty: true });
+    const a = aggregate(stats.days, n);
+    let list = [];
+    try { list = await listFiles(); } catch (e) {}
+    const byId = new Map((list || []).map(f => [f.id, f]));
+    return json(res, 200, {
+      range: r,
+      days: n,
+      at: new Date().toISOString(),
+      total: { visits: a.visits, devices: a.devices, files: a.fileOpens },
+      week: dayKeysBack(7).map(d => ({ d, n: (stats.days[d] || {}).v || 0 })),
+      sections: a.sections,
+      files: a.files.map(x => {
+        const f = byId.get(x.id);
+        return { id: x.id, n: x.n, title: f ? f.title : 'ملف اتشال من الموقع', type: f ? f.type : 'other', section: f ? f.section : '' };
+      }),
+      firstDay: a.firstDay,
+      empty: !a.visits && !a.fileOpens && !a.sections.length
+    });
+  }
+
   if (p === '/api/site' && req.method === 'GET') {
     try { return json(res, 200, await readSite()); } catch (e) { console.error(e); return json(res, 200, cleanSite(null)); }
   }
@@ -621,6 +820,11 @@ async function handle(req, res) {
   const file = path.join(__dirname, name);
   res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
   fs.createReadStream(file).on('error', () => { if (!res.headersSent) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); } res.end('404'); }).pipe(res);
+}
+
+/* قبل ما السيرفر يقف: الأرقام اللي في الذاكرة بتتحفظ */
+for (const sig of ['SIGTERM', 'SIGINT']) {
+  process.on(sig, () => { flushStats().finally(() => process.exit(0)); });
 }
 
 http.createServer((req, res) => {
