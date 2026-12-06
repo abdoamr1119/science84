@@ -16,7 +16,10 @@ const MAX = 50 * 1024 * 1024;
 const VAPID_PUB = (process.env.VAPID_PUBLIC_KEY || '').trim();
 const VAPID_PRIV = (process.env.VAPID_PRIVATE_KEY || '').trim();
 const VAPID_SUBJECT = (process.env.VAPID_SUBJECT || 'mailto:noreply@84-material-by-abdo.abasthan.app').trim();
-const PUSH_ON = !!(VAPID_PUB && VAPID_PRIV);
+// لو المفاتيح مش في متغيرات البيئة، السيرفر بيولّدها أول مرة ويحفظها في مكان خاص بيه
+// (بكت خاص في التخزين السحابي، مش عام) — والمفتاح العام بس هو اللي بيتبعت للمتصفح.
+const PRIV_BUCKET = (process.env.SUPABASE_PRIVATE_BUCKET || '_private').trim();
+let vapidCache = null;
 
 // ===== حماية: ممنوع الوقوع على التخزين المحلي بصمت =====
 // على الاستضافة القرص مؤقت (بيتمسح مع كل إعادة نشر أو سكون)، فلو SUPABASE_URL/SUPABASE_KEY
@@ -178,11 +181,52 @@ function cleanSub(x) {
   if (!/^https:\/\//i.test(endpoint) || !p256dh || !auth) return null;
   return { endpoint, keys: { p256dh: p256dh.slice(0, 200), auth: auth.slice(0, 100) }, at: new Date().toISOString() };
 }
+// بكت خاص (public:false) بيتعمل أول مرة. اللي بيقراه هو السيرفر بمفتاح الخدمة بس.
+async function ensurePrivateBucket() {
+  const has = await sb('/storage/v1/bucket/' + PRIV_BUCKET);
+  if (has.ok) return true;
+  await sb('/storage/v1/bucket', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: PRIV_BUCKET, name: PRIV_BUCKET, public: false }) });
+  const again = await sb('/storage/v1/bucket/' + PRIV_BUCKET);
+  return again.ok;
+}
+// مفاتيح VAPID: من متغيرات البيئة لو موجودة، وإلا بتتولّد مرة واحدة وتتحفظ في المكان الخاص
+async function getVapid() {
+  if (vapidCache) return vapidCache;
+  if (VAPID_PUB && VAPID_PRIV) {
+    vapidCache = { publicKey: VAPID_PUB, privateKey: VAPID_PRIV, subject: VAPID_SUBJECT };
+    return vapidCache;
+  }
+  const wp = require('./push.js');
+  if (!CLOUD) {
+    try { const j = JSON.parse(fs.readFileSync(path.join(DATA, 'vapid.json'), 'utf8')); if (j && j.privateKey && j.publicKey) { vapidCache = j; return j; } } catch {}
+    const k = wp.generateKeys();
+    const obj = { publicKey: k.publicKey, privateKey: k.privateKey, subject: VAPID_SUBJECT, at: new Date().toISOString() };
+    fs.mkdirSync(DATA, { recursive: true });
+    fs.writeFileSync(path.join(DATA, 'vapid.json'), JSON.stringify(obj));
+    vapidCache = obj;
+    return obj;
+  }
+  const got = await sb('/storage/v1/object/' + PRIV_BUCKET + '/vapid.json?cb=' + Date.now());
+  if (got.ok && got.body && typeof got.body === 'object' && got.body.privateKey && got.body.publicKey) { vapidCache = got.body; return got.body; }
+  if (!(await ensurePrivateBucket())) throw new Error('vapid_bucket_failed');
+  const k = wp.generateKeys();
+  const obj = { publicKey: k.publicKey, privateKey: k.privateKey, subject: VAPID_SUBJECT, at: new Date().toISOString() };
+  const up = await sb('/storage/v1/object/' + PRIV_BUCKET + '/vapid.json', { method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-upsert': 'true', 'cache-control': 'max-age=0, no-store' },
+    body: JSON.stringify(obj) });
+  if (!up.ok) throw new Error('vapid_save_failed ' + JSON.stringify(up.body));
+  vapidCache = obj;
+  return obj;
+}
+
 // بيتبعت بس للإعلانات والمواعيد. الملفات الجديدة مبتطلعش بره الموقع (بتتحسب في الجرس بس)
 async function pushSend(msg) {
-  if (!PUSH_ON) return { ok: false, reason: 'vapid_missing' };
   let wp = null;
   try { wp = require('./push.js'); } catch (e) { console.error('push.js', e.message); return { ok: false, reason: 'sender_missing' }; }
+  let keys = null;
+  try { keys = await getVapid(); } catch (e) { console.error('vapid', e.message); return { ok: false, reason: 'vapid_failed' }; }
+  if (!keys) return { ok: false, reason: 'vapid_missing' };
   const list = await readSubs();
   if (!list.length) return { ok: true, sent: 0, total: 0 };
   const payload = JSON.stringify(msg);
@@ -190,7 +234,7 @@ async function pushSend(msg) {
   let sent = 0;
   for (const sub of list) {
     try {
-      const r = await wp.send(sub, payload, { publicKey: VAPID_PUB, privateKey: VAPID_PRIV, subject: VAPID_SUBJECT });
+      const r = await wp.send(sub, payload, { publicKey: keys.publicKey, privateKey: keys.privateKey, subject: keys.subject || VAPID_SUBJECT });
       if (r.status === 404 || r.status === 410) continue;   /* الاشتراك اتشال من المتصفح */
       alive.push(sub);
       if (r.ok) sent++;
@@ -280,7 +324,13 @@ async function handle(req, res) {
 
   if (p === '/api/config') return json(res, 200, { needsCode: !!CODE, storage: CLOUD ? 'cloud' : 'local', sections: SECTIONS, types: TYPES });
 
-  if (p === '/api/push/status') return json(res, 200, { enabled: PUSH_ON, key: VAPID_PUB || null });
+  if (p === '/api/push/status') {
+    try {
+      const k = await getVapid();
+      /* المفتاح العام بس. المفتاح الخاص عمره ما بيطلع في أي رد. */
+      return json(res, 200, { enabled: !!(k && k.publicKey), key: (k && k.publicKey) || null });
+    } catch (e) { console.error('vapid', e.message); return json(res, 200, { enabled: false, key: null }); }
+  }
 
   if (p === '/api/push/subscribe' && req.method === 'POST') {
     const buf = await readBody(req, 16384);
@@ -295,7 +345,7 @@ async function handle(req, res) {
       next.push(sub);
       await writeSubs(next.slice(-3000));
     } catch (e) { console.error(e); return json(res, 502, { error: 'مش قادر أحفظ الاشتراك دلوقتي' }); }
-    return json(res, 200, { ok: true, enabled: PUSH_ON });
+    return json(res, 200, { ok: true });
   }
 
   if (p === '/api/site' && req.method === 'GET') {
@@ -314,7 +364,8 @@ async function handle(req, res) {
     try { prev = await readSite(); } catch (e) {}
     try { await writeSite(data); } catch (e) { console.error(e); return json(res, 502, { error: 'مش قادر أحفظ دلوقتي' }); }
     /* إشعار خارجي للإعلان الجديد أو الميعاد الجديد بس */
-    if (prev) {
+    /* أول مرة (مفيش محتوى قديم) مش إشعارات، دي حالة أساس بنسجلها */
+    if (prev && ((prev.announcements || []).length || (prev.exams || []).length)) {
       try {
         const oldA = new Set((prev.announcements || []).map(a => a.text));
         const oldE = new Set((prev.exams || []).map(e => e.title + '|' + e.at));
