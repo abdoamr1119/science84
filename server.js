@@ -127,7 +127,7 @@ const cleanUrl = v => { const u = String(v || '').trim().slice(0, 400); return /
 function cleanSite(input) {
   const src = input && typeof input === 'object' ? input : {};
   const arr = v => (Array.isArray(v) ? v.slice(0, 80) : []);
-  const out = { exams: [], announcements: [], links: [] };
+  const out = { exams: [], announcements: [], links: [], subLinks: {} };
   for (const x of arr(src.exams)) {
     if (!x || typeof x !== 'object') continue;
     const title = cleanText(x.title, 120), at = cleanText(x.at, 30);
@@ -149,6 +149,20 @@ function cleanSite(input) {
     const title = cleanText(x.title, 120), url = cleanUrl(x.url);
     if (!title || !url) continue;
     out.links.push({ title, url, note: cleanText(x.note, 140) });
+  }
+  /* روابط كل مادة: مفتاحها "القسم/المادة"، والاسم والرابط بس اللي بيتحفظوا */
+  const subs = src.subLinks && typeof src.subLinks === 'object' && !Array.isArray(src.subLinks) ? src.subLinks : {};
+  for (const k of Object.keys(subs).slice(0, 400)) {
+    const parts = String(k).split('/');
+    const t = validTarget(parts[0], parts[1]);
+    if (!t) continue;
+    const rows = [];
+    for (const x of (Array.isArray(subs[k]) ? subs[k] : []).slice(0, 30)) {
+      if (!x || typeof x !== 'object') continue;
+      const title = cleanText(x.title, 120), url = cleanUrl(x.url);
+      if (title && url) rows.push({ title, url });
+    }
+    if (rows.length) out.subLinks[t.section + '/' + t.subject] = rows;
   }
   out.exams.sort((a, b) => a.at.localeCompare(b.at));
   return out;
@@ -415,6 +429,12 @@ async function handle(req, res) {
 
   if (p === '/api/site' && req.method === 'GET') {
     try { return json(res, 200, await readSite()); } catch (e) { console.error(e); return json(res, 200, cleanSite(null)); }
+  }
+
+  /* فحص كود الرفع من غير ما نكتب أي حاجة (بيستخدمه محرر روابط المادة) */
+  if (p === '/api/code' && req.method === 'POST') {
+    if (!authed(req)) return json(res, 401, { error: 'الكود غلط' });
+    return json(res, 200, { ok: true });
   }
 
   if (p === '/api/site' && req.method === 'POST') {

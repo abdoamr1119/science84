@@ -60,6 +60,8 @@ footer .credit{color:var(--deep);font-weight:600;margin-top:6px}
 .blk{margin-top:30px}
 .bh{display:flex;align-items:center;gap:10px;margin-bottom:12px}
 .bh h3{margin:0}.bh .bi{font-size:1.2rem}
+.bh .bcount{margin-inline-start:2px;color:var(--muted);font-size:.85rem}
+.bh .bedit{margin-inline-start:auto}
 .cd{background:linear-gradient(135deg,var(--deep),#12657f);color:#fff;border-radius:18px;padding:18px 22px;margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:16px}
 .cdtxt{min-width:0}
 .cd b{display:block;font-size:1.15rem;margin:2px 0 6px}

@@ -1,6 +1,6 @@
 /* service worker · علوم إسكندرية دفعة 84 */
-const CACHE = 's84-v14';
-const SHELL = ['/', '/index.html', '/style.css?v=14', '/app.js?v=14', '/logo.svg', '/manifest.webmanifest', '/icon-192.png'];
+const CACHE = 's84-v15';
+const SHELL = ['/', '/index.html', '/style.css?v=15', '/app.js?v=15', '/logo.svg', '/manifest.webmanifest', '/icon-192.png'];
 
 self.addEventListener('install', e => {
   self.skipWaiting();

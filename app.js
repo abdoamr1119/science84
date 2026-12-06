@@ -13,7 +13,8 @@ const ICO = {
 const TYPES = { lecture: 'محاضرة', section: 'سكشن', exam: 'امتحان', summary: 'ملخص', other: 'أخرى' };
 const $ = s => document.querySelector(s), app = $('#app');
 let files = [], meta = { sections: [], needsCode: false, storage: 'local' }, filter = 'all', query = '';
-let site = { exams: [], announcements: [], links: [] }, tick = null, draft = null, adminCode = '';
+let site = { exams: [], announcements: [], links: [], subLinks: {} }, tick = null, draft = null, adminCode = '';
+const pickSite = s => ({ exams: (s && s.exams) || [], announcements: (s && s.announcements) || [], links: (s && s.links) || [], subLinks: (s && s.subLinks) || {} });
 const FKEY = 'fav84';
 let favs = new Set();
 try { favs = new Set(JSON.parse(localStorage.getItem(FKEY) || '[]')) } catch (e) {}
@@ -40,7 +41,7 @@ async function load() {
   } catch { toast('مش قادر أحمّل الملفات'); }
   try {
     const s = await fetch('/api/site').then(r => r.json());
-    if (s && !Array.isArray(s)) site = { exams: s.exams || [], announcements: s.announcements || [], links: s.links || [] };
+    if (s && !Array.isArray(s)) site = pickSite(s);
   } catch {}
   render();
 }
@@ -143,9 +144,11 @@ function subjectView(id, subId) {
   app.style.setProperty('--c', c);
   app.innerHTML = `<div class="crumb"><a href="#/">الرئيسية</a> / <a href="#/s/${id}">${esc(s.ar)}</a> / ${esc(sub.ar)}</div>
   <div class="head" style="--c:${c}"><div class="ic">${icon(id)}</div><div><h1>${esc(sub.ar)}</h1><div class="sm">${esc(s.ar)} · ${all.length} ملف</div></div></div>
+  ${subLinksBlock(id, subId)}
   <div class="drop" id="drop" style="--c:${c}"><b>ارفع ملف PDF</b><small>اسحب الملف هنا أو اضغط للاختيار · حتى 50 ميجا</small><input id="pick" type="file" accept="application/pdf" multiple hidden></div>
   <div class="chips">${['all', ...Object.keys(TYPES)].map(t => `<button class="chip ${filter === t ? 'on' : ''}" data-f="${t}">${t === 'all' ? 'الكل' : TYPES[t]}</button>`).join('')}</div>
   <div class="list">${list.map(fileRow).join('') || '<div class="empty">مفيش ملفات في المادة دي لسه</div>'}</div>`;
+  const lke = $('#lkedit'); if (lke) lke.onclick = () => openSubLinks(id, subId);
   const d = $('#drop'), p = $('#pick');
   d.onclick = () => p.click(); p.onchange = () => ask([...p.files], id, subId);
   d.ondragover = e => { e.preventDefault(); d.classList.add('over'); };
@@ -254,7 +257,8 @@ const BLK_ICONS = {
   bell: '<svg viewBox="0 0 24 24"><path d="M3 11v2a1 1 0 0 0 1 1h3l7 4V6L7 10H4a1 1 0 0 0-1 1z"/><path d="M18 9a4 4 0 0 1 0 6"/></svg>',
   link: '<svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/></svg>',
   gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>',
-  install: '<svg viewBox="0 0 24 24"><path d="M12 3v11"/><path d="m8 10 4 4 4-4"/><path d="M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2"/></svg>'
+  install: '<svg viewBox="0 0 24 24"><path d="M12 3v11"/><path d="m8 10 4 4 4-4"/><path d="M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2"/></svg>',
+  pencil: '<svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>'
 };
 const MICO = {
   img: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17.5 5-5 4 4 3-3 4 4"/></svg>',
@@ -381,6 +385,13 @@ function annBlock() {
   }).join('');
   return `<section class="blk"><div class="bh"><span class="bi">${BLK_ICONS.bell}</span><h3>إعلانات مهمة</h3></div>${list ? `<div class="anns">${list}</div>` : '<div class="empty sm">لسه مفيش إعلانات</div>'}</section>`;
 }
+/* روابط المادة: نفس كارت الروابط بتاع الرئيسية، تحت هيدر المادة وفوق الملفات */
+function subLinksBlock(sec, sub) {
+  const list = (site.subLinks || {})[sec + '/' + sub] || [];
+  const cards = list.map(l => `<a class="lk" href="${esc(l.url)}" target="_blank" rel="noopener"><b>${esc(l.title)}</b><small>${esc(hostOf(l.url))} \u2197</small></a>`).join('');
+  return `<section class="blk" id="sublinks"><div class="bh"><span class="bi">${BLK_ICONS.link}</span><h3>روابط المادة</h3><span class="bcount">${list.length} روابط</span><button class="btn ib bedit" id="lkedit" type="button" title="تعديل الروابط">${BLK_ICONS.pencil}</button></div>${cards ? `<div class="lks">${cards}</div>` : '<div class="empty sm">لسه مفيش روابط للمادة دي</div>'}</section>`;
+}
+
 function linksBlock() {
   const list = site.links.map(l => `<a class="lk" href="${esc(l.url)}" target="_blank" rel="noopener"><b>${esc(l.title)}</b><small>${esc(l.note || hostOf(l.url))}</small></a>`).join('');
   return `<section class="blk"><div class="bh"><span class="bi">${BLK_ICONS.link}</span><h3>روابط مهمة</h3></div>${list ? `<div class="lks">${list}</div>` : '<div class="empty sm">لسه مفيش روابط مضافة</div>'}</section>`;
@@ -547,8 +558,71 @@ async function saveSite() {
   if (btn) { btn.disabled = false; btn.textContent = 'حفظ'; }
   if (!r.ok) return toast((await r.json().catch(() => ({}))).error || 'مش قادر أحفظ');
   const saved = await r.json();
-  site = { exams: saved.exams || [], announcements: saved.announcements || [], links: saved.links || [] };
+  site = pickSite(saved);
   const m = $('#admin'); if (m) m.remove();
+  render(); toast('اتحفظ ✅');
+}
+
+/* ===== محرر روابط المادة (كود الرفع مرة واحدة، وبعدها فورم الروابط) ===== */
+function openSubLinks(sec, sub) {
+  const start = () => {
+    draft = { key: sec + '/' + sub, rows: JSON.parse(JSON.stringify((site.subLinks || {})[sec + '/' + sub] || [])) };
+    subLinksModal(sec, sub);
+  };
+  if (adminCode) return start();
+  const m = document.createElement('div'); m.className = 'modal'; m.id = 'admin';
+  m.innerHTML = `<div class="box"><h3>روابط المادة</h3><p class="sm" style="color:var(--muted)">روابط ${esc(subName(sec, sub))} بتتعدل من هنا. اكتب كود الرفع.</p>
+  <label>الكود</label><input id="ak" type="password" autocomplete="off">
+  <div class="row"><button class="btn pri" id="aok">دخول</button><button class="btn" id="ano">إلغاء</button></div></div>`;
+  document.body.append(m);
+  $('#ano').onclick = () => m.remove();
+  const go = async () => {
+    const c = $('#ak').value.trim();
+    if (!c) return toast('اكتب الكود');
+    let ok = false;
+    try { ok = (await fetch('/api/code', { method: 'POST', headers: { 'x-code': c } })).ok; } catch (e) {}
+    if (!ok) return toast('الكود غلط');
+    adminCode = c; m.remove(); start();
+  };
+  $('#aok').onclick = go;
+  $('#ak').onkeydown = e => { if (e.key === 'Enter') go(); };
+}
+
+function subLinksModal(sec, sub) {
+  const m = document.createElement('div'); m.className = 'modal'; m.id = 'admin';
+  m.innerHTML = `<div class="box wide"><h3>روابط المادة</h3><p class="sm">روابط ${esc(subName(sec, sub))} · بتظهر في صفحة المادة تحت الهيدر. الاسم والرابط بس اللي بيظهروا للطلبة.</p><div id="ed"></div>
+  <div class="row"><button class="btn pri" id="sv">حفظ</button><button class="btn" id="cx">إغلاق</button></div></div>`;
+  document.body.append(m);
+  const draw = () => {
+    const rows = draft.rows.map((l, i) => `<div class="erow"><input data-li="${i}" data-lf="title" value="${esc(l.title || '')}" placeholder="اسم الرابط"><input data-li="${i}" data-lf="url" value="${esc(l.url || '')}" placeholder="https://..." dir="ltr"><button class="x" data-lrm="${i}" title="حذف">✕</button></div>`).join('');
+    $('#ed').innerHTML = `<div class="eg"><h4>الروابط</h4>${rows}<button class="btn add" id="lkadd" type="button">+ رابط</button></div>`;
+    document.querySelectorAll('#ed [data-li]').forEach(el => el.oninput = () => {
+      const row = draft.rows[+el.dataset.li]; if (row) row[el.dataset.lf] = el.value;
+    });
+    document.querySelectorAll('#ed [data-lrm]').forEach(b => b.onclick = () => { draft.rows.splice(+b.dataset.lrm, 1); draw(); });
+    $('#lkadd').onclick = () => { draft.rows.push({ title: '', url: '' }); draw(); };
+  };
+  draw();
+  $('#cx').onclick = () => m.remove();
+  $('#sv').onclick = () => saveSubLinks(m);
+}
+
+async function saveSubLinks(m) {
+  for (const l of draft.rows) {
+    if (!String(l.title || '').trim()) return toast('في رابط من غير اسم');
+    if (!/^https?:\/\//i.test(String(l.url || '').trim())) return toast('الرابط لازم يبدأ بـ https://');
+  }
+  const next = pickSite(site);
+  next.subLinks = Object.assign({}, next.subLinks);
+  const rows = draft.rows.map(l => ({ title: String(l.title).trim(), url: String(l.url).trim() }));
+  if (rows.length) next.subLinks[draft.key] = rows; else delete next.subLinks[draft.key];
+  const btn = $('#sv'); if (btn) { btn.disabled = true; btn.textContent = 'بيتحفظ...'; }
+  let r = null;
+  try { r = await fetch('/api/site', { method: 'POST', headers: { 'x-code': adminCode, 'Content-Type': 'application/json' }, body: JSON.stringify(next) }); } catch (e) {}
+  if (btn) { btn.disabled = false; btn.textContent = 'حفظ'; }
+  if (!r || !r.ok) return toast((r && (await r.json().catch(() => ({}))).error) || 'مش قادر أحفظ');
+  site = pickSite(await r.json());
+  m.remove();
   render(); toast('اتحفظ ✅');
 }
 
