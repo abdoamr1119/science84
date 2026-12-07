@@ -69,6 +69,19 @@ const icon = k => `<svg viewBox="0 0 24 24">${(LOOK[k] || LOOK.chemistry).icon}<
 const color = k => (LOOK[k] || LOOK.chemistry).c;
 const secById = id => meta.sections.find(s => s.id === id);
 const subName = (sec, sub) => { const s = secById(sec); const x = s && s.subs.find(v => v.id === sub); return x ? x.ar : sub; };
+
+/* ===== الترمين: نفس الأقسام السبعة في الترمين، والمواد دلوقتي في الترم الأول بس ===== */
+const SEMS = [
+  { id: 's1', ar: 'الترم الأول', root: '#/' },
+  { id: 's2', ar: 'الترم الثاني', root: '#/t2' }
+];
+const semAr = id => (id === 's2' ? 'الترم الثاني' : 'الترم الأول');
+const semRoot = id => (id === 's2' ? '#/t2' : '#/');
+const secHref = (sem, id) => (sem === 's2' ? '#/t2/' : '#/s/') + id;
+const semSwitch = on => '<div class="semsw" role="group" aria-label="اختار الترم">'
+  + SEMS.map(x => `<a class="semsw-seg${x.id === on ? ' on' : ''}" href="${x.root}"${x.id === on ? ' aria-current="page"' : ''}>${x.ar}</a>`).join('')
+  + '</div>';
+const FOLDER_ICO = '<svg viewBox="0 0 24 24"><path d="M3.4 7.2a2.2 2.2 0 0 1 2.2-2.2h3.6l2.1 2.6h7.1a2.2 2.2 0 0 1 2.2 2.2v7.8a2.2 2.2 0 0 1-2.2 2.2H5.6a2.2 2.2 0 0 1-2.2-2.2z"/></svg>';
 function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); setTimeout(() => e.classList.remove('on'), 2600); }
 
 async function load() {
@@ -100,11 +113,15 @@ function render() {
   if (parts[0] === 'fav') return favoritesView();
   if (parts[0] === 'notifs') return notifsView();
   if (query) return searchView();
-  if (parts[0] === 's' && secById(parts[1])) {
-    if (parts[2]) return subjectView(parts[1], parts[2]);
-    return sectionView(parts[1]);
+  if (parts[0] === 't2') {                                  /* الترم الثاني */
+    if (parts[1] && secById(parts[1])) return sectionView(parts[1], 's2');
+    return homeView('s2');
   }
-  homeView();
+  if (parts[0] === 's' && secById(parts[1])) {              /* الترم الأول (الروابط القديمة زي ما هي) */
+    if (parts[2]) return subjectView(parts[1], parts[2]);
+    return sectionView(parts[1], 's1');
+  }
+  homeView('s1');
 }
 
 function bindCommon() {
@@ -140,7 +157,9 @@ function favoritesView() {
   bindCommon();
 }
 
-function homeView() {
+function homeView(sem) {
+  sem = sem === 's2' ? 's2' : 's1';
+  const two = sem === 's2';
   app.style.setProperty('--c', '#0b3b4f');
   app.innerHTML = `<div class="hero"><div class="hero-sci" aria-hidden="true"><svg class="atom" viewBox="0 0 150 150" width="150" height="150" fill="none" stroke="currentColor" stroke-width="2">
       <g><ellipse cx="75.0" cy="75.0" rx="66.0" ry="25.500000000000004" transform="rotate(0 75.0 75.0)"/><ellipse cx="75.0" cy="75.0" rx="66.0" ry="25.500000000000004" transform="rotate(60 75.0 75.0)"/><ellipse cx="75.0" cy="75.0" rx="66.0" ry="25.500000000000004" transform="rotate(120 75.0 75.0)"/></g><circle cx="75.0" cy="75.0" r="5" fill="currentColor" stroke="none"/>
@@ -154,9 +173,11 @@ function homeView() {
       <path d="M34 8h28M38 8v34L18 100a10 10 0 0 0 9 15h42a10 10 0 0 0 9-15L58 42V8"/>
       <path d="M27 86h42"/>
       <g class="bub"><circle cx="41" cy="70" r="3.4"/><circle cx="52" cy="62" r="2.6"/><circle cx="47" cy="78" r="2"/></g></svg></div><h1>أهلاً بدفعة 84</h1><p>كل المحاضرات والسكاشن والامتحانات في مكان واحد. اختار قسمك، وبعدين المادة.</p></div>
+  ${semSwitch(sem)}
   <div class="grid">${meta.sections.map(s => {
-    const n = files.filter(f => f.section === s.id).length;
-    return `<a class="sec" href="#/s/${s.id}" style="--c:${color(s.id)}"><div class="ic">${icon(s.id)}</div><h2>${esc(s.ar)}</h2><div class="en">${esc(s.en || '')}</div><div class="n">${n} ملف · ${s.subs.length} مادة</div></a>`;
+    const n = two ? 0 : files.filter(f => f.section === s.id).length;
+    const m = two ? 0 : s.subs.length;
+    return `<a class="sec" href="${secHref(sem, s.id)}" style="--c:${color(s.id)}"><div class="ic">${icon(s.id)}</div><h2>${esc(s.ar)}</h2><div class="en">${esc(s.en || '')}</div><div class="n">${n} ملف · ${m} مادة</div></a>`;
   }).join('')}</div>
   ${datesBlock()}${annBlock()}${linksBlock()}
   <div class="manage"><button class="btn" id="mg">${BLK_ICONS.gear} إدارة المحتوى</button><button class="btn" id="instBtn" hidden>${BLK_ICONS.install} تثبيت التطبيق</button></div>`;
@@ -164,12 +185,21 @@ function homeView() {
   startCountdown();
 }
 
-function sectionView(id) {
-  const s = secById(id), c = color(id);
+function sectionView(id, sem) {
+  sem = sem === 's2' ? 's2' : 's1';
+  const s = secById(id), c = color(id), two = sem === 's2';
   app.style.setProperty('--c', c);
-  app.innerHTML = `<div class="crumb"><a href="#/">الرئيسية</a> / ${esc(s.ar)}</div>
-  <div class="head" style="--c:${c}"><div class="ic">${icon(id)}</div><div><h1>${esc(s.ar)}</h1><div class="sm">${esc(s.en || '')} · ${s.subs.length} مادة</div></div></div>
-  <div class="grid subs">${s.subs.map(sub => {
+  const crumb = `<div class="crumb"><a href="#/">الرئيسية</a> / <a href="${semRoot(sem)}">${semAr(sem)}</a> / ${esc(s.ar)}</div>`;
+  const head = `<div class="head" style="--c:${c}"><div class="ic">${icon(id)}</div><div><h1>${esc(s.ar)}</h1><div class="sm">${esc(s.en || '')} · ${two ? 0 : s.subs.length} مادة</div></div></div>`;
+  if (two) {
+    /* الترم التاني: الأقسام موجودة، ولسه مفيش مواد جواها */
+    app.innerHTML = crumb + head
+      + `<div class="emptybox"><div class="ebic">${FOLDER_ICO}</div><h2>لسه مفيش مواد في القسم ده</h2><p>${esc(s.ar)} في الترم التاني هيظهر هنا أول ما المواد تتنزل.</p><a class="btn" href="#/">ارجع للترم الأول</a></div>`;
+    bindCommon();
+    return;
+  }
+  app.innerHTML = crumb + head
+    + `<div class="grid subs">${s.subs.map(sub => {
     const n = files.filter(f => f.section === id && f.subject === sub.id).length;
     return `<a class="sec sub" href="#/s/${id}/${sub.id}" style="--c:${c}"><h2>${esc(sub.ar)}</h2><div class="n">${n} ملف</div></a>`;
   }).join('')}</div>`;
