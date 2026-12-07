@@ -297,6 +297,8 @@ function skinSet(id) {
 function fabPaint() {
   const d = document.getElementById('fabDot');
   if (d) d.hidden = claimedToday();
+  const n = document.getElementById('palN');
+  if (n) n.textContent = ar(unlockedN(streakGet().n));
 }
 function mountGift() {
   if (document.getElementById('fab')) return;
