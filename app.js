@@ -207,7 +207,7 @@ const SKINS = [
   { id: 'charcoal', ar: 'فحمي',          sw: ['#17181b', '#9aa4ad', '#e9eef1'] },
   { id: 'sky',      ar: 'سماوي',         sw: ['#e9f2fb', '#3aa0e0', '#0f2233'] },
   { id: 'rose',     ar: 'وردي',          sw: ['#33101e', '#ff7fb0', '#ffe4ef'] },
-  { id: 'mint',     ar: 'موكا',          sw: ['#241610', '#c98a4b', '#f5e7d6'] },
+  { id: 'mint',     ar: 'موكا',          sw: ['#f3ead9', '#6f4322', '#2a1b0f'] },
   { id: 'amber',    ar: 'عنبري',         sw: ['#2a1a06', '#ffb02e', '#ffeccd'] },
   { id: 'king',     ar: 'كينج الدفعة',   sw: ['#241703', '#8f0f26', '#fff3d4'] }
 ];
