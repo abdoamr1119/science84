@@ -13,10 +13,11 @@ const ICO = {
 const TYPES = { lecture: 'محاضرة', section: 'سكشن', exam: 'امتحان', summary: 'ملخص', other: 'أخرى' };
 const $ = s => document.querySelector(s), app = $('#app');
 let files = [], meta = { sections: [], sections2: [], needsCode: false, storage: 'local' }, filter = 'all', query = '';
-let site = { exams: [], announcements: [], links: [], subLinks: {}, subjects: { s1: {}, s2: {} }, hidden: { s1: {}, s2: {} }, renames: {} }, tick = null, draft = null, adminCode = '';
+let site = { exams: [], announcements: [], links: [], subLinks: {}, subjects: { s1: {}, s2: {} }, hidden: { s1: {}, s2: {} }, renames: {}, daily: [] }, tick = null, draft = null, adminCode = '';
 const pickSite = s => ({
   exams: (s && s.exams) || [], announcements: (s && s.announcements) || [], links: (s && s.links) || [], subLinks: (s && s.subLinks) || {},
-  subjects: (s && s.subjects) || { s1: {}, s2: {} }, hidden: (s && s.hidden) || { s1: {}, s2: {} }, renames: (s && s.renames) || {}
+  subjects: (s && s.subjects) || { s1: {}, s2: {} }, hidden: (s && s.hidden) || { s1: {}, s2: {} }, renames: (s && s.renames) || {},
+  daily: (s && Array.isArray(s.daily)) ? s.daily : []
 });
 const FKEY = 'fav84';
 let favs = new Set();
@@ -90,6 +91,330 @@ const semSwitch = on => '<div class="semsw" role="group" aria-label="اختار 
 const FOLDER_ICO = '<svg viewBox="0 0 24 24"><path d="M3.4 7.2a2.2 2.2 0 0 1 2.2-2.2h3.6l2.1 2.6h7.1a2.2 2.2 0 0 1 2.2 2.2v7.8a2.2 2.2 0 0 1-2.2 2.2H5.6a2.2 2.2 0 0 1-2.2-2.2z"/></svg>';
 function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); setTimeout(() => e.classList.remove('on'), 2600); }
 
+const CARDS=[{t:"حديث",h:"محبة الخير للناس",b:["«لا يؤمن أحدكم حتى يحب لأخيه ما يحب لنفسه»", "لو عندك ملخص نافع، متخبّيهوش."],s:"رواه البخاري ومسلم"},
+{t:"حديث",h:"فضل طلب العلم",b:["«من سلك طريقًا يبتغي فيه علمًا سهّل الله له طريقًا إلى الجنة»", "كل محاضرة بتحضرها وكل صفحة بتذاكرها داخلة في الطريق ده."],s:"رواه مسلم"},
+{t:"معلومة",h:"ليه الماء بدرجة غريبة؟",b:["الماء بيغلي عند ١٠٠°م رغم إن وزنه خفيف جدًا.", "السبب روابط هيدروجينية بين جزيئاته بتخلي فصلها عن بعض صعب."],s:"كيمياء عامة"},
+{t:"نصيحة",h:"ابدأ بأصعب حاجة",b:["أول نص ساعة خليها للموضوع اللي بتخاف منه.", "ده وقت تركيزك الأعلى.", "سيب المراجعة السهلة لآخر اليوم."],s:""},
+{t:"حديث",h:"الدين نصيحة",b:["«الدين النصيحة»", "النصيحة مش كلمة تتقال، دي طريقة تتعامل بيها مع ربنا والناس."],s:"رواه مسلم"},
+{t:"معلومة",h:"المول رقم كبير",b:["المول الواحد فيه ٦.٠٢٢ × ١٠²³ جزيء، وده عدد أفوجادرو.", "عشان كده المول جسر بين وزن المادة وعدد جزيئاتها."],s:"كيمياء عامة"},
+{t:"نصيحة",h:"اختبر نفسك بدل ما تقرا تاني",b:["اقفل الكتاب واكتب اللي فهمته.", "القراءة تاني بتحسسك إنك عارف، السؤال هو اللي بيوريك الحقيقة."],s:""},
+{t:"حديث",h:"أحب الأعمال أدومها",b:["«أحب الأعمال إلى الله أدومها وإن قل»", "ربع ساعة كل يوم أحسن من ست ساعات مرة في الأسبوع."],s:"رواه مسلم"},
+{t:"معلومة",h:"الرابطة التساهمية",b:["الرابطة التساهمية بتحصل لما ذرتين يتشاركوا إلكترونات.", "مش واحدة تدي للتانية، الاتنين بيشاركوا."],s:"كيمياء عامة"},
+{t:"نصيحة",h:"الموبايل برة الأوضة",b:["خليه في أوضة تانية، مش على الصامت جانبك.", "كل مرة تبصله بتخسر تركيز ١٥ دقيقة على الأقل."],s:""},
+{t:"حديث",h:"المؤمن القوي",b:["«المؤمن القوي خير وأحب إلى الله من المؤمن الضعيف»", "قوة الجسم والهمة بتساعدك تكمّل، مش العكس."],s:"رواه مسلم"},
+{t:"معلومة",h:"الإنزيم بيقلل الطاقة",b:["الإنزيم مش بيدي طاقة للتفاعل، هو بيقلل الطاقة اللازمة لبدايته.", "عشان كده تفاعلات الجسم بتحصل في ثواني بدل سنين."],s:"كيمياء حيوية"},
+{t:"نصيحة",h:"راجع على فترات",b:["راجع بعد يوم، وبعدها ٣ أيام، وبعدها أسبوع.", "كل مرة بتحتاج وقت أقل والكلام بيثبت."],s:""},
+{t:"حديث",h:"الصحة والفراغ",b:["«نعمتان مغبون فيهما كثير من الناس: الصحة والفراغ»", "ناس كتير خسرانة نعمتين وهي مش حاسة."],s:"رواه البخاري"},
+{t:"معلومة",h:"الأحماض الأمينية عشرين",b:["البروتينات كلها في جسمك متبنية من ٢٠ حمض أميني بس.", "ترتيبهم هو اللي بيفرق بين الهيموجلوبين والكولاجين."],s:"كيمياء حيوية"},
+{t:"نصيحة",h:"ورقة واحدة للمعادلات",b:["اكتب كل القوانين والمعادلات في ورقة واحدة.", "راجعها كل يوم قبل النوم بدل ما تقلب في الكتاب."],s:""},
+{t:"حديث",h:"من غش فليس منا",b:["«من غش فليس منا»", "الغش مش شطارة، ده كسر أمانة."],s:"رواه مسلم"},
+{t:"معلومة",h:"الكربون أربع إيدين",b:["ذرة الكربون بتعمل ٤ روابط.", "عشان كده تقدر تبني سلاسل وحلقات لا نهائية، وده سر تنوع المركبات العضوية.", "كيمياء عضوية"],s:""},
+{t:"نصيحة",h:"ذاكر بصوت عالي",b:["اقرا التعريف بصوت مسموع كأنك بتشرحه لحد.", "الأذن بتثبت المعلومة بطريقة مختلفة عن العين."],s:""},
+{t:"حديث",h:"الصدق طريق الجنة",b:["«الصدق يهدي إلى البر، وإن البر يهدي إلى الجنة»", "ولو حسيت إن الصدق بيتعبك دلوقتي، هو اللي بيريّحك بعدين."],s:"رواه البخاري ومسلم"},
+{t:"معلومة",h:"DNA شريطين",b:["DNA مبني من شريطين متقابلين، A بيقابل T وG بيقابل C.", "الترتيب ده هو اللي بيحدد كل حاجة في جسمك."],s:"أحياء"},
+{t:"نصيحة",h:"قسم المادة",b:["قسم الفصل لأجزاء صغيرة وحدد جزء لكل جلسة.", "جملة «ذاكر الباب» واسعة أوي وبتخليك تفتح وتسيب."],s:""},
+{t:"حديث",h:"لا تغضب",b:["«لا تغضب»", "راجل طلب وصية واحدة، وكانت دي."],s:"رواه البخاري"},
+{t:"معلومة",h:"pH مقياس لوغاريتمي",b:["كل وحدة في pH معناها فرق ١٠ أضعاف في الحمضية.", "pH 3 حمضي ١٠٠ مرة من pH 5، مش مرتين."],s:"كيمياء عامة"},
+{t:"نصيحة",h:"اشرح لحد",b:["اشرح الدرس لزميلك أو لأخوك الصغير.", "أول نقطة هتتلخبط فيها هي بالظبط اللي مش فاهمها."],s:""},
+{t:"حديث",h:"أقرب ما يكون العبد",b:["«أقرب ما يكون العبد من ربه وهو ساجد»", "خلي دعوتك في السجود للفهم والحفظ كمان."],s:"رواه مسلم"},
+{t:"معلومة",h:"الميتوكوندريا من أمك",b:["الميتوكوندريا اللي جواك جاية من أمك بس.", "وفيها DNA خاص بيها، مش من نواة الخلية."],s:"أحياء"},
+{t:"نصيحة",h:"حل مسائل قديمة",b:["قبل الامتحان بأسبوع، سيب الحفظ وحل امتحانات سنين فاتت.", "الأسئلة بتوريك شكل السؤال، مش بس المعلومة."],s:""},
+{t:"حديث",h:"من كان في حاجة أخيه",b:["«من كان في حاجة أخيه كان الله في حاجته»", "لو زميلك محتاج ملخص أو شرح، ده استثمار مش ضياع وقت."],s:"رواه البخاري ومسلم"},
+{t:"معلومة",h:"الجليد أخف من الماء",b:["الماء لما بيجمد بيتمدد، عشان كده الجليد بيطفو.", "ولو كان بيغرق، البحيرات كانت هتتجمد من تحت لفوق."],s:"كيمياء عامة"},
+{t:"نصيحة",h:"٢٥ و٥",b:["ذاكر ٢٥ دقيقة وريّح ٥.", "بعد أربع دورات خد راحة كبيرة نص ساعة."],s:""},
+{t:"حديث",h:"آية المنافق",b:["«آية المنافق ثلاث: إذا حدث كذب، وإذا وعد أخلف، وإذا اؤتمن خان»", "ولو وعدت زميلك بملخص، خلّي الوعد ده حقيقي."],s:"رواه البخاري ومسلم"},
+{t:"معلومة",h:"الهيموجلوبين فيه حديد",b:["الحديد اللي في الهيموجلوبين هو اللي بيمسك الأكسجين.", "عشان كده نقص الحديد بيعمل تعب وضيق نفس بسيط."],s:"كيمياء حيوية"},
+{t:"نصيحة",h:"هدف لكل جلسة",b:["اكتب على ورقة قبل ما تبدأ: «هخلص الفصل ده وأحل ٥ مسائل».", "جلسة من غير هدف بتخلص في نص ساعة على الفاضي."],s:""},
+{t:"حديث",h:"من دل على خير",b:["«من دل على خير فله مثل أجر فاعله»", "ابعت المحاضرة أو الملخص للي غاب، وخد أجر زي أجره."],s:"رواه مسلم"},
+{t:"معلومة",h:"الأيزومرات",b:["نفس الصيغة الجزيئية ممكن تديك مركبين مختلفين تمامًا.", "الفرق في ترتيب الذرات مش في عددها.", "كيمياء عضوية"],s:""},
+{t:"نصيحة",h:"راجع الأخطاء الأول",b:["راجع أخطاءك في الامتحانات السابقة قبل أي حاجة.", "اللي بتغلط فيه مرة بتغلط فيه تاني لو ما شفتوش."],s:""},
+{t:"حديث",h:"كل معروف صدقة",b:["«كل معروف صدقة»", "حتى مساعدة زميل في مسألة أو سيبان مكانك في الأتوبيس."],s:"رواه البخاري"},
+{t:"معلومة",h:"الحمض والقاعدة",b:["الحمض بيدي بروتون (H⁺) والقاعدة بتاخده.", "ده تعريف برونستد، وأبسط من حفظ أسماء كتير."],s:"كيمياء عامة"},
+{t:"نصيحة",h:"مذاكرة متقطعة",b:["ساعتين مقسمين على ٤ مرات أحسن من ساعتين ورا بعض.", "مخك بيثبت أكتر لما بيرجع للمعلومة تاني."],s:""},
+{t:"حديث",h:"عجبًا لأمر المؤمن",b:["«عجبًا لأمر المؤمن إن أمره كله خير»", "لو جبت درجة وحشة، دي مش نهاية الطريق، دي معلومة تعدّل بيها."],s:"رواه مسلم"},
+{t:"معلومة",h:"الإنزيم والحرارة",b:["كل إنزيم ليه درجة حرارة وpH بيرتاح فيهم.", "لو الحرارة زادت أوي، الإنزيم بيتغير شكله وبيسيب شغله."],s:"كيمياء حيوية"},
+{t:"نصيحة",h:"خليك في نفس المكان",b:["ذاكر على نفس المكتب وفي نفس الوقت كل يوم.", "المخ بيربط المكان بالمذاكرة ويدخل في المود أسرع."],s:""},
+{t:"حديث",h:"خيركم من تعلم القرآن",b:["«خيركم من تعلم القرآن وعلمه»", "مش شرط تبقى شيخ، علّم اللي بعدك اللي انت عارفه."],s:"رواه البخاري"},
+{t:"معلومة",h:"الكافيين بيخبي التعب",b:["الكافيين بيقفل مستقبلات الأدينوزين، المادة اللي بتقول لمخك «ارتاح».", "فانت بتحس إنك صاحي، بس الجسم لسه محتاج نوم."],s:"أحياء"},
+{t:"نصيحة",h:"اكتب أسئلة متوقعة",b:["بعد كل فصل، اكتب ٣ أسئلة متوقع تيجي منه.", "الأسئلة دي بتبقى أحسن مراجعة قبل الامتحان."],s:""},
+{t:"حديث",h:"الحياء من الإيمان",b:["«الحياء شعبة من الإيمان»", "الحياء مش خجل يمنعك من السؤال، ده أدب في التعامل."],s:"رواه البخاري ومسلم"},
+{t:"معلومة",h:"الخلية أصغر وحدة",b:["الخلية هي أصغر وحدة فيها حياة.", "وجسمك فيه تريليونات منها، كل نوع ليه شغل مختلف."],s:"أحياء"},
+{t:"نصيحة",h:"نام بدري قبل الامتحان",b:["السهرة قبل الامتحان بتخسّرك أكتر من اللي هتكسبه.", "المخ بيرتب اللي ذاكرته وهو نايم."],s:""},
+{t:"حديث",h:"ركعتا الفجر",b:["«ركعتا الفجر خير من الدنيا وما فيها»", "يعني سنة الفجر بس، اللي قبل الفرض."],s:"رواه مسلم"},
+{t:"معلومة",h:"الألكانات صيغة واحدة",b:["الألكانات كلها على صيغة CnH2n+2.", "الميثان CH4، والإيثان C2H6، والفرق دايمًا ذرة كربون وإتنين هيدروجين.", "كيمياء عضوية"],s:""},
+{t:"حديث",h:"من يرد الله به خيرًا",b:["«من يرد الله به خيرًا يفقهه في الدين»", "الفقه هنا الفهم العميق، مش الحفظ بس."],s:"رواه البخاري ومسلم"},
+{t:"معلومة",h:"الهوا اللي بتتنفسه",b:["النيتروجين حوالي ٧٨٪ من الهوا، والأكسجين ٢١٪ بس.", "واللي جسمك بيستهلكه من الـ٢١٪ دي حاجة صغيرة جدًا."],s:"كيمياء عامة"},
+{t:"نصيحة",h:"وقت ثابت كل يوم",b:["حدد ساعة معينة للمراجعة وخلّيها عادة.", "المخ بيبدأ يستعد لوحده قبل الميعاد."],s:""},
+{t:"حديث",h:"إنما الأعمال بالنيات",b:["«إنما الأعمال بالنيات، وإنما لكل امرئ ما نوى»", "نية إنك تتعلم وتنفع بيها بتغيّر قيمة المذاكرة نفسها."],s:"رواه البخاري ومسلم"},
+{t:"معلومة",h:"الميوزي بيقسم بالنص",b:["الانقسام الميوزي بيطلع ٤ خلايا، كل واحدة بنص عدد الكروموسومات.", "عشان كده لما خليتين يتحدوا يرجع العدد كامل."],s:"أحياء"},
+{t:"نصيحة",h:"اكتب الملخص بخط إيدك",b:["الملخص المطبوع بتقراه، واللي بخطك بتفتكره.", "الكتابة بتحرك جزء تاني من المخ."],s:""},
+{t:"حديث",h:"المسلم من سلم المسلمون",b:["«المسلم من سلم المسلمون من لسانه ويده»", "قبل الامتحان، سيبك من الكلام اللي بيضايق الناس."],s:"رواه البخاري ومسلم"},
+{t:"معلومة",h:"الصابون بيشتغل بذيله",b:["جزيء الصابون ليه راس بيحب الماء وذيل بيكرهه وبيحب الدهون.", "الذيل بيلزق في الزيت والراس بتشده للماء، فيتغسل.", "كيمياء عضوية"],s:""},
+{t:"نصيحة",h:"آخر ١٠ دقايق تلخيص",b:["اقفل كل حاجة واكتب اللي فهمته من الذاكرة.", "اللي هتنساه في الـ١٠ دقايق دي هو اللي محتاج مراجعة."],s:""},
+{t:"حديث",h:"احرص على ما ينفعك",b:["«احرص على ما ينفعك واستعن بالله ولا تعجز»", "حرص وشغل ودعاء مع بعض، مش واحد منهم لوحده."],s:"رواه مسلم"},
+{t:"معلومة",h:"الكولاجين أكثر بروتين",b:["الكولاجين أكثر بروتين موجود في جسمك، وهو أساس الجلد والعظام.", "وفيتامين C مهم في تصنيعه."],s:"كيمياء حيوية"},
+{t:"نصيحة",h:"متذاكرش مادتين متشابهين ورا بعض",b:["افصل بين المواد اللي شكلها قريب.", "المخ بيلخبطهم، والفصل بينهم بيخلي كل واحد يثبت."],s:""},
+{t:"حديث",h:"إن الله كتب الإحسان",b:["«إن الله كتب الإحسان على كل شيء»", "حتى في تنظيم وقتك وكتابة كلامك، اعمله بإتقان."],s:"رواه مسلم"},
+{t:"معلومة",h:"الماء في جسمك",b:["حوالي ٦٠٪ من جسمك ماء.", "وحتى نسبة قليلة من الجفاف بتقلل تركيزك وبتزود الصداع."],s:"أحياء"},
+{t:"نصيحة",h:"حضر أدواتك الأول",b:["نظّم المكتب والورق والقلم قبل ما تبدأ.", "الـ١٠ دقايق اللي بتضيعها في التجهيز بتقطع الجلسة."],s:""},
+{t:"حديث",h:"من دعا إلى هدى",b:["«من دعا إلى هدى كان له من الأجر مثل أجور من تبعه»", "مجموعة مذاكرة صغيرة بتخلي كل واحد فيكم سبب لنجاح التاني."],s:"رواه مسلم"},
+{t:"معلومة",h:"الأكسدة والاختزال",b:["الأكسدة فقد إلكترونات، والاختزال كسبها.", "والاتنين بيحصلوا مع بعض دايمًا، مفيش واحد لوحده."],s:"كيمياء عامة"},
+{t:"نصيحة",h:"لو مش قادر تبدأ",b:["اتفق مع نفسك على ٥ دقايق بس.", "أصعب حاجة هي البداية، وبعد ٥ دقايق بتكمّل لوحدك."],s:""},
+{t:"حديث",h:"كلمتان خفيفتان",b:["«كلمتان خفيفتان على اللسان، ثقيلتان في الميزان، حبيبتان إلى الرحمن: سبحان الله وبحمده، سبحان الله العظيم»", "تقولهم وانت ماشي أو مستني حاجة."],s:"رواه البخاري ومسلم"},
+{t:"معلومة",h:"درجة حرارة الجسم",b:["حرارة جسمك ثابتة حوالي ٣٧°م.", "والإنزيمات كلها مضبوطة على الدرجة دي، أي تغيير كبير بيأثر على شغلها."],s:"كيمياء حيوية"},
+{t:"نصيحة",h:"اسأل بدري",b:["لو مش فاهم نقطة، اسأل في نفس الأسبوع.", "الأسئلة بتتراكم، وكل واحدة بتخلي اللي بعدها أصعب."],s:""},
+{t:"حديث",h:"إذا مات الإنسان",b:["«إذا مات الإنسان انقطع عمله إلا من ثلاث: صدقة جارية، أو علم ينتفع به، أو ولد صالح يدعو له»", "العلم اللي بتعلّمه لحد بيفضل شغال بعدك."],s:"رواه مسلم"},
+{t:"معلومة",h:"الفيروس مش خلية",b:["الفيروس مش خلية ومش بيعيش لوحده.", "محتاج يدخل خلية ويستخدم معداتها عشان يتكاثر."],s:"أحياء"},
+{t:"نصيحة",h:"خرايط ذهنية",b:["ارسم المنهج الطويل في خريطة: الفصل في النص والفروع حواليه.", "بتشوف الصورة كاملة بدل ٤٠ صفحة."],s:""},
+{t:"حديث",h:"من قال سبحان الله العظيم",b:["«من قال: سبحان الله العظيم وبحمده، غُرست له نخلة في الجنة»", "جملة قصيرة، وأجرها كبير."],s:"رواه الترمذي"},
+{t:"حديث",h:"الكلمة قبل ما تخرج",b:["«من كان يؤمن بالله واليوم الآخر فليقل خيرًا أو ليصمت»", "في جروب الدفعة قبل الامتحان، كلامك بيأثر على اللي حواليك."],s:"رواه البخاري ومسلم"},
+{t:"معلومة",h:"الجدول الدوري",b:["الجدول الدوري فيه ١١٨ عنصر معروف لحد دلوقتي.", "وكل عنصر ليه عدد ذري، وهو عدد البروتونات في نواته."],s:"كيمياء عامة"},
+{t:"نصيحة",h:"ذاكر مع زميل بالتبادل",b:["كل واحد يشرح جزء للتاني.", "الشرح بيكشف اللي انت مش فاهمه أسرع من أي مراجعة لوحدك."],s:""},
+{t:"حديث",h:"الدنيا سجن المؤمن",b:["«الدنيا سجن المؤمن وجنة الكافر»", "التعب اللي في المذاكرة مش عقاب، ده جزء من الطريق."],s:"رواه مسلم"},
+{t:"معلومة",h:"المولارية",b:["المولارية = عدد المولات ÷ حجم المحلول باللتر.", "وهي أشهر طريقة للتعبير عن تركيز محلول."],s:"كيمياء عامة"},
+{t:"نصيحة",h:"راجع وانت في المواصلات",b:["صوّر صفحة أو اتنين على موبايلك، أو اعمل كروت صغيرة.", "الوقت الضايع في الطريق بيتحول لمراجعة."],s:""},
+{t:"حديث",h:"القلب هو الأساس",b:["«إن في الجسد مضغة إذا صلحت صلح الجسد كله، وإذا فسدت فسد الجسد كله، ألا وهي القلب»", "صلّح نيتك الأول، والباقي بيمشي وراها."],s:"رواه البخاري ومسلم"},
+{t:"معلومة",h:"الكلوروفيل لونه أخضر ليه",b:["الكلوروفيل بيمتص الضوء الأحمر والأزرق وبيعكس الأخضر.", "عشان كده شكل النباتات أخضر."],s:"أحياء"},
+{t:"نصيحة",h:"حل من غير ما تبص",b:["جرّب تحل ٣ مسائل من غير الكتاب خالص.", "بعدين افتح وقارن، والفرق ده هو اللي محتاج تذاكره."],s:""},
+{t:"حديث",h:"اترك اللي مالوش لازمة",b:["«من حسن إسلام المرء تركه ما لا يعنيه»", "سيبك من كلام الناس وتوقعاتهم، وركّز على شغلك."],s:"رواه الترمذي"},
+{t:"معلومة",h:"البنزين حلقة",b:["البنزين حلقة سداسية من ذرات الكربون، والإلكترونات فيها موزعة على الحلقة كلها.", "الشكل ده اسمه أروماتي.", "كيمياء عضوية"],s:""},
+{t:"نصيحة",h:"مراجعة ليلة الامتحان خفيفة",b:["ليلة الامتحان راجع العناوين والمعادلات بس.", "محاولة حفظ جديد في الليلة دي بتلخبط أكتر ما بتفيد."],s:""},
+{t:"حديث",h:"المسلم أخو المسلم",b:["«المسلم أخو المسلم، لا يظلمه ولا يحقره»", "مفيش حد في الدفعة أحسن من حد، كلكم بتتعلموا."],s:"رواه مسلم"},
+{t:"حديث",h:"الرفق في كل حاجة",b:["«إن الله رفيق يحب الرفق في الأمر كله»", "لو خطتك مش ماشية، عدّلها بالرفق مع نفسك مش بالعقاب."],s:"رواه البخاري ومسلم"},
+{t:"معلومة",h:"القلب في اليوم",b:["قلبك بينبض حوالي ١٠٠ ألف نبضة في اليوم.", "يعني في السنة أكتر من ٣٥ مليون نبضة وانت مش واخد بالك."],s:"أحياء"},
+{t:"حديث",h:"ما من مسلم يغرس",b:["«ما من مسلم يغرس غرسًا أو يزرع زرعًا فيأكل منه طير أو إنسان أو بهيمة إلا كان له به صدقة»", "أي حاجة نافعة بتعملها بتفضل بتجيب أجر."],s:"رواه البخاري"},
+{t:"حديث",h:"لا تحقرن من المعروف",b:["«لا تحقرن من المعروف شيئًا ولو أن تلقى أخاك بوجه طلق»", "ابتسامة لزميل متوتر قبل الامتحان بتفرق."],s:"رواه مسلم"},
+{t:"حديث",h:"اتقوا النار",b:["«اتقوا النار ولو بشق تمرة»", "القليل المستمر أحسن من الكثير اللي بيتأجل."],s:"رواه البخاري ومسلم"},
+{t:"نصيحة",h:"قيّم جلستك",b:["بعد كل جلسة اسأل نفسك: عملت إيه؟ وإيه اللي ضيّع الوقت؟", "سطرين في آخر اليوم بيوروك نمطك."],s:""},
+{t:"حديث",h:"من صلى الصبح",b:["«من صلى الصبح فهو في ذمة الله»", "بداية اليوم بالصلاة بتنظّم اليوم كله."],s:"رواه مسلم"},
+{t:"حديث",h:"أفشوا السلام",b:["«أفشوا السلام بينكم»", "السلام على الناس في الكلية بيفتح علاقات ويسهّل الشغل الجماعي."],s:"رواه مسلم"},
+{t:"حديث",h:"الصلاة على النبي",b:["«من صلى علي صلاة صلى الله عليه بها عشرًا»", "جملة واحدة، وأجرها عشرة أضعاف."],s:"رواه مسلم"},
+{t:"نصيحة",h:"اشرب مية",b:["خلي كوباية مية جانبك واشرب كل ساعة.", "الجفاف البسيط بيقلل التركيز من غير ما تحس."],s:""},
+{t:"حديث",h:"أحب الكلام",b:["«أحب الكلام إلى الله أربع: سبحان الله، والحمد لله، ولا إله إلا الله، والله أكبر»", "أربع جمل تقولهم في أي وقت."],s:"رواه مسلم"}];
+/* ===== كارت النهاردة · المواظبة · الثيمات ===== */
+const SKEY = 'streak84', TKEY = 'skin84', UKEY = 'unlock84';
+const DAY0 = '2026-12-08';
+const SKINS = [
+  { id: 'bahri',    ar: 'بحري',          sw: ['#0b3b4f', '#5fe3c0', '#e6f3f0'] },
+  { id: 'purple',   ar: 'ليل بنفسجي',    sw: ['#1b0f2e', '#a06bff', '#f0e8ff'] },
+  { id: 'emerald',  ar: 'زمردي',         sw: ['#0b241a', '#35d39a', '#e3fff4'] },
+  { id: 'wine',     ar: 'نبيتي',         sw: ['#2a0d13', '#d4405f', '#ffe3e8'] },
+  { id: 'midnight', ar: 'كحلي ملكي',     sw: ['#0c1a30', '#4d7fff', '#dbe6ff'] },
+  { id: 'charcoal', ar: 'فحمي',          sw: ['#17181b', '#9aa4ad', '#e9eef1'] },
+  { id: 'grey',     ar: 'رصاصي',         sw: ['#2a2f33', '#b9c3c9', '#eef2f4'] },
+  { id: 'rose',     ar: 'وردي',          sw: ['#33101e', '#ff7fb0', '#ffe4ef'] },
+  { id: 'mint',     ar: 'نعناعي',        sw: ['#07231f', '#5fe3c0', '#dcfff6'] },
+  { id: 'amber',    ar: 'عنبري',         sw: ['#2a1a06', '#ffb02e', '#ffeccd'] },
+  { id: 'king',     ar: 'كينج الدفعة',   sw: ['#241703', '#7c4dff', '#fff3d4'] }
+];
+const AR_D = '٠١٢٣٤٥٦٧٨٩';
+const ar = n => String(n).replace(/[0-9]/g, d => AR_D[+d]);
+const skinById = id => SKINS.find(s => s.id === id) || SKINS[0];
+const unlockedN = n => Math.min(SKINS.length, 1 + Math.floor(Math.max(0, n) / 10));
+const nextAt = n => { const u = unlockedN(n); return u >= SKINS.length ? 0 : u * 10; };
+const cardsLeft = n => { const t = nextAt(n); return t ? t - n : 0; };
+const GCROWN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M3 8.2l4 3.2 5-6.4 5 6.4 4-3.2-1.6 10.2H4.6L3 8.2z"/><path d="M4.6 20.4h14.8"/></svg>';
+const GGIFT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.2h16V20a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-9.8z"/><path d="M3 6.6h18v3.6H3z"/><path d="M12 6.6V21"/><path d="M12 6.6S10.5 3 8.6 3a2.05 2.05 0 0 0 0 3.6H12z"/><path d="M12 6.6S13.5 3 15.4 3a2.05 2.05 0 0 1 0 3.6H12z"/></svg>';
+const GLOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>';
+const GPAL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3a9 9 0 1 0 0 18c1.4 0 2-.9 2-1.8 0-1.6-1.4-1.7-1.4-3 0-1 .8-1.7 1.9-1.7H17a4 4 0 0 0 4-4C21 6.4 17 3 12 3z"/><circle cx="8.2" cy="9.4" r="1.1" fill="currentColor" stroke="none"/><circle cx="12" cy="7.4" r="1.1" fill="currentColor" stroke="none"/><circle cx="15.7" cy="9.4" r="1.1" fill="currentColor" stroke="none"/></svg>';
+
+function cairoToday() {
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  } catch (e) {
+    const d = new Date(), p = x => String(x).padStart(2, '0');
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+  }
+}
+const dayIndex = iso => Math.round((Date.parse(iso + 'T00:00:00Z') - Date.parse(DAY0 + 'T00:00:00Z')) / 86400000);
+function cardForDate(iso) {
+  const k = ((dayIndex(iso) % CARDS.length) + CARDS.length) % CARDS.length;
+  return CARDS[k];
+}
+const cardLines = c => Array.isArray(c.b || c.body) ? (c.b || c.body) : String(c.body || '').split('\n').filter(Boolean);
+function cardToday() {
+  const t = cairoToday();
+  const own = (site.daily || []).find(d => d && d.date === t);
+  if (own) return { type: own.type || 'معلومة', title: own.title || '', b: cardLines(own), s: own.source || '', own: true };
+  const c = cardForDate(t);
+  return { type: c.t, title: c.h, b: c.b, s: c.s, own: false };
+}
+
+function streakGet() {
+  let o = null;
+  try { o = JSON.parse(localStorage.getItem(SKEY) || 'null'); } catch (e) {}
+  if (!o || typeof o !== 'object') o = {};
+  o.n = Math.max(0, parseInt(o.n, 10) || 0);
+  o.best = Math.max(o.n, parseInt(o.best, 10) || 0);
+  o.days = Array.isArray(o.days) ? o.days : [];
+  return o;
+}
+function streakSave(o) { try { localStorage.setItem(SKEY, JSON.stringify(o)); } catch (e) {} }
+const claimedToday = () => streakGet().days.indexOf(cairoToday()) >= 0;
+function claimCard() {
+  const t = cairoToday(), s = streakGet();
+  if (s.days.indexOf(t) >= 0) return { ok: false, s: s, opened: null };
+  const before = unlockedN(s.n);
+  s.n += 1;
+  s.days.push(t);
+  if (s.days.length > 400) s.days = s.days.slice(-400);
+  if (s.n > s.best) s.best = s.n;
+  streakSave(s);
+  const after = unlockedN(s.n);
+  let opened = null;
+  if (after > before) { opened = SKINS[after - 1].id; try { localStorage.setItem(UKEY, opened); } catch (e) {} }
+  return { ok: true, s: s, opened: opened };
+}
+
+const skinGet = () => { try { return localStorage.getItem(TKEY) || 'bahri'; } catch (e) { return 'bahri'; } };
+function applySkin(id) {
+  const root = document.documentElement;
+  if (!id || id === 'bahri') root.removeAttribute('data-skin'); else root.setAttribute('data-skin', id);
+  const old = document.getElementById('kingribbon');
+  if (id === 'king') {
+    if (!old) {
+      const r = document.createElement('div');
+      r.id = 'kingribbon';
+      r.innerHTML = GCROWN + '<span>كينج الدفعة</span>';
+      document.body.appendChild(r);
+    }
+  } else if (old) old.remove();
+}
+function skinSet(id) {
+  const st = streakGet();
+  const idx = SKINS.findIndex(s => s.id === id);
+  if (idx < 0 || idx >= unlockedN(st.n)) return;
+  try { localStorage.setItem(TKEY, id); } catch (e) {}
+  applySkin(id);
+  try { localStorage.removeItem(UKEY); } catch (e) {}
+}
+
+function fabPaint() {
+  const d = document.getElementById('fabDot');
+  if (d) d.hidden = claimedToday();
+}
+function mountGift() {
+  if (document.getElementById('fab')) return;
+  const f = document.createElement('button');
+  f.id = 'fab'; f.type = 'button'; f.className = 'fab';
+  f.setAttribute('aria-label', 'كارت النهاردة');
+  f.innerHTML = GGIFT + '<span class="fabcrown">' + GCROWN + '</span><span class="fabdot" id="fabDot"></span>';
+  f.onclick = () => { location.hash = '#/gift'; };
+  document.body.appendChild(f);
+  const bell = document.querySelector('.notibtn');
+  if (bell && bell.parentNode) {
+    const p = document.createElement('button');
+    p.id = 'palBtn'; p.type = 'button'; p.className = 'notibtn pal';
+    p.setAttribute('aria-label', 'الثيمات'); p.title = 'الثيمات';
+    p.innerHTML = GPAL + '<span class="nb" id="palN">' + ar(unlockedN(streakGet().n)) + '</span>';
+    p.onclick = () => themePop();
+    bell.parentNode.insertBefore(p, bell);
+  }
+  fabPaint();
+}
+
+function themePop() {
+  closeThemePop();
+  const st = streakGet(), u = unlockedN(st.n), cur = skinGet();
+  const w = document.createElement('div');
+  w.className = 'notiwrap'; w.id = 'palWrap';
+  w.innerHTML = '<div class="palpop"><div class="palhead"><b>الثيمات</b><span>' + ar(u) + ' من ' + ar(SKINS.length) + '</span></div>'
+    + SKINS.slice(0, u).map(s => '<button class="palrow' + (s.id === cur ? ' on' : '') + '" type="button" data-pick="' + s.id + '">'
+      + '<span class="palsw"><i style="background:' + s.sw[0] + '"></i><i style="background:' + s.sw[1] + '"></i><i style="background:' + s.sw[2] + '"></i></span>'
+      + '<b>' + esc(s.ar) + '</b>' + (s.id === cur ? '<em>مفعّل</em>' : '') + '</button>').join('')
+    + '<a class="palall" href="#/themes">كل الثيمات</a></div>';
+  document.body.appendChild(w);
+  w.addEventListener('click', e => { if (e.target === w) closeThemePop(); });
+  w.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => { skinSet(b.dataset.pick); closeThemePop(); render(); });
+}
+function closeThemePop() { const w = document.getElementById('palWrap'); if (w) w.remove(); }
+
+function giftView() {
+  const t = cairoToday(), st = streakGet(), c = cardToday();
+  const claimed = st.days.indexOf(t) >= 0;
+  const need = nextAt(st.n), left = cardsLeft(st.n);
+  const pct = need ? Math.min(100, Math.round((st.n / need) * 100)) : 100;
+  const opened = claimed && st.n > 0 && st.n % 10 === 0 ? SKINS[unlockedN(st.n) - 1] : null;
+  app.style.setProperty('--c', '#0b3b4f');
+  app.innerHTML = '<div class="crumb"><a href="#/">الرئيسية</a> / كارت النهاردة</div>'
+    + '<div class="gwrap"><div class="gcard' + (claimed ? ' done' : '') + '">'
+    + (claimed ? '<div class="gstamp">استلمت النهاردة</div>' : '')
+    + '<div class="glab">' + esc(c.type) + '</div>'
+    + '<h2 class="gtitle">' + esc(c.title) + '</h2>'
+    + '<div class="gbody">' + c.b.map(l => '<p>' + esc(l) + '</p>').join('') + '</div>'
+    + (c.s ? '<div class="gsrc">' + esc(c.s) + '</div>' : '')
+    + '<div class="gcount"><b>استلمت ' + ar(st.n) + ' كارت</b>'
+    + '<div class="gbar"><i style="width:' + pct + '%"></i></div>'
+    + '<div class="gneed"><span>' + (need ? 'فاضل ' + ar(left) + ' كارت على ثيم جديد' : 'خدت كل الثيمات') + '</span>'
+    + '<span>' + (need ? ar(st.n) + ' من ' + ar(need) : ar(st.n)) + '</span></div></div>'
+    + (claimed
+      ? '<button class="gbtn off" type="button" disabled>الكارت الجديد بكرة</button>'
+        + (opened ? '<p class="gopen">فتحلك ثيم جديد: ' + esc(opened.ar) + ' · <a href="#/themes">شوفه</a></p>' : '')
+      : '<button class="gbtn" type="button" id="gclaim">استلم كارت النهاردة</button>')
+    + '</div></div>';
+  const b = $('#gclaim');
+  if (b) b.onclick = () => {
+    const r = claimCard();
+    fabPaint();
+    render();
+    if (r.opened) unlockSheet(r.opened);
+  };
+}
+
+function themesView() {
+  const st = streakGet(), n = st.n, cur = skinGet();
+  app.style.setProperty('--c', '#0b3b4f');
+  app.innerHTML = '<div class="crumb"><a href="#/">الرئيسية</a> / الثيمات</div>'
+    + '<div class="thhead"><h1>الثيمات</h1><span>' + ar(unlockedN(n)) + ' مفتوحين من ' + ar(SKINS.length) + '</span></div>'
+    + '<p class="thsub">كل ١٠ كروت بتفتح ثيم جديد</p><div class="thgrid">'
+    + SKINS.map((s, i) => {
+      const at = i * 10, locked = n < at, on = s.id === cur, king = s.id === 'king';
+      return '<button class="tht' + (on ? ' on' : '') + (locked ? ' lock' : '') + (king ? ' king' : '') + '" type="button" data-skin="' + s.id + '"' + (locked ? ' disabled' : '') + '>'
+        + (king ? '<span class="thcrown">' + GCROWN + '</span>' : '')
+        + '<span class="thsw"><i style="background:' + s.sw[0] + '"></i><i style="background:' + s.sw[1] + '"></i><i style="background:' + s.sw[2] + '"></i></span>'
+        + '<b>' + esc(s.ar) + '</b>'
+        + (on ? '<small>مفعّل</small>' : locked ? '<small>' + GLOCK + ' بعد <b>' + ar(at - n) + '</b> كارت</small>' : '<small>متاح</small>')
+        + '</button>';
+    }).join('')
+    + '</div>';
+  app.querySelectorAll('[data-skin]').forEach(b => b.onclick = () => { skinSet(b.dataset.skin); render(); toast('اتغيّر الثيم'); });
+}
+
+function unlockSheet(id) {
+  const s = skinById(id), king = id === 'king', st = streakGet();
+  const w = document.createElement('div');
+  w.className = 'usheet'; w.id = 'unlockSheet';
+  w.innerHTML = '<div class="ucard' + (king ? ' king' : '') + '">'
+    + '<div class="uhalo">' + GCROWN + '</div>'
+    + '<h3>' + (king ? 'كينج الدفعة بقى ليك' : 'فتحلك ثيم جديد') + '</h3>'
+    + '<p class="uname">' + esc(s.ar) + '</p>'
+    + '<div class="usw"><i style="background:' + s.sw[0] + '"></i><i style="background:' + s.sw[1] + '"></i><i style="background:' + s.sw[2] + '"></i></div>'
+    + '<p class="utx">' + (king
+      ? 'كمّلت ' + ar(st.n) + ' كارت. بقى عندك الـ' + ar(SKINS.length) + ' ثيم كلهم، وآخرهم ده مش زي الباقي.'
+      : 'بقى عندك <b>' + ar(unlockedN(st.n)) + ' ثيمات</b> من ' + ar(SKINS.length) + (nextAt(st.n) ? '، واللي بعده على ' + ar(nextAt(st.n)) + ' كارت.' : '، وخدتهم كلهم.')) + '</p>'
+    + '<button class="gbtn" type="button" id="uTry">جرّبه دلوقتي</button>'
+    + '<button class="gbtn off" type="button" id="uLater">بعدين</button></div>';
+  document.body.appendChild(w);
+  const shut = () => { w.remove(); try { localStorage.removeItem(UKEY); } catch (e) {} };
+  w.querySelector('#uTry').onclick = () => { skinSet(id); shut(); location.hash = '#/'; render(); };
+  w.querySelector('#uLater').onclick = shut;
+  w.addEventListener('click', e => { if (e.target === w) shut(); });
+}
+
+function unlockSoon() {
+  let id = '';
+  try { id = localStorage.getItem(UKEY) || ''; } catch (e) {}
+  if (!id) return;
+  const go = () => {
+    const wel = document.getElementById('wel');
+    if (wel && wel.classList.contains('on')) { setTimeout(go, 700); return; }
+    if (document.getElementById('unlockSheet')) return;
+    unlockSheet(id);
+  };
+  setTimeout(go, 1200);
+}
+
+
 async function load() {
   try {
     const [f, c] = await Promise.all([fetch('/api/files').then(r => r.json()), fetch('/api/config').then(r => r.json())]);
@@ -123,6 +448,8 @@ function render() {
   const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean); // ['s','chemistry','thermo']
   if (parts[0] === 'fav') return favoritesView();
   if (parts[0] === 'notifs') return notifsView();
+  if (parts[0] === 'gift') return giftView();
+  if (parts[0] === 'themes') return themesView();
   if (query) return searchView();
   if (parts[0] === 't2') {                                  /* الترم الثاني */
     if (parts[1] && secById(parts[1], 's2')) {
@@ -787,6 +1114,74 @@ async function postSub(body) {
   } catch (e) {}
 }
 
+/* ===== تاب الكارت اليومي في إدارة المحتوى ===== */
+const DL_TYPES = ['حديث', 'معلومة', 'نصيحة'];
+let dlForm = null, dlBusy = false;
+const dlPlus = n => { const d = new Date(Date.parse(cairoToday() + 'T00:00:00Z') + n * 86400000); return d.toISOString().slice(0, 10); };
+const dlFind = date => (draft.daily || []).find(d => d && d.date === date);
+function dlHTML() {
+  const t = cairoToday();
+  if (!dlForm) dlForm = { date: t, type: 'حديث', title: '', body: '', source: '' };
+  const f = dlForm;
+  const rows = Array.from({ length: 14 }, (_, i) => dlPlus(i)).map(d => {
+    const own = dlFind(d), lib = cardForDate(d);
+    const when = d === t ? 'النهاردة' : new Date(d + 'T12:00:00Z').toLocaleDateString('ar-EG', { weekday: 'short', day: 'numeric', month: 'short' });
+    return '<div class="dlrow' + (own ? ' has' : '') + '" data-dl="' + d + '"><span class="dlwhen">' + esc(when) + '</span>'
+      + '<small>' + (own ? 'مكتوب: ' + esc(own.title || '') : 'من المكتبة: ' + esc(lib.h)) + '</small>'
+      + '<b>' + (own ? 'مكتوب' : 'فاضي') + '</b></div>';
+  }).join('');
+  return '<div class="dlnote">أي يوم فاضي بياخد كارت من المكتبة الجاهزة (' + ar(CARDS.length) + ' كارت)، فالكارت مش بيطلع فاضي للطالب.</div>'
+    + '<div class="eg"><h4>كارت يوم</h4>'
+    + '<label for="dlDate">التاريخ</label><input id="dlDate" type="date" value="' + esc(f.date) + '" dir="ltr">'
+    + '<div class="dlchips">' + DL_TYPES.map(x => '<button type="button" class="dlchip' + (f.type === x ? ' on' : '') + '" data-dlt="' + x + '">' + x + '</button>').join('') + '</div>'
+    + '<label for="dlTitle">العنوان</label><input id="dlTitle" value="' + esc(f.title) + '" placeholder="سطر قصير" autocomplete="off">'
+    + '<label for="dlBody">النص</label><textarea id="dlBody" rows="4" placeholder="النص، وكل سطر لوحده">' + esc(f.body) + '</textarea>'
+    + '<label for="dlSource">المصدر (اختياري)</label><input id="dlSource" value="' + esc(f.source) + '" placeholder="رواه البخاري ومسلم" autocomplete="off">'
+    + '<div class="sbbtns"><button class="btn pri" type="button" id="dlSave">' + (dlBusy ? 'بيتحفظ…' : 'حفظ الكارت') + '</button>'
+    + '<button class="btn" type="button" id="dlNew">كارت جديد</button></div></div>'
+    + '<div class="eg"><h4>الأيام الجاية · ١٤ يوم</h4><div class="dllist">' + rows + '</div></div>';
+}
+function paintDaily() {
+  const box = $('#adaily'); if (!box) return;
+  box.innerHTML = dlHTML();
+  const g = id => $('#' + id);
+  const grab = () => { dlForm.title = g('dlTitle').value; dlForm.body = g('dlBody').value; dlForm.source = g('dlSource').value; };
+  g('dlDate').onchange = e => { grab(); dlForm.date = e.target.value; const own = dlFind(dlForm.date); if (own) dlForm = { date: own.date, type: own.type || 'معلومة', title: own.title || '', body: own.body || '', source: own.source || '' }; paintDaily(); };
+  document.querySelectorAll('#adaily [data-dlt]').forEach(b => b.onclick = () => { grab(); dlForm.type = b.dataset.dlt; paintDaily(); });
+  g('dlTitle').oninput = () => { dlForm.title = g('dlTitle').value; };
+  g('dlBody').oninput = () => { dlForm.body = g('dlBody').value; };
+  g('dlSource').oninput = () => { dlForm.source = g('dlSource').value; };
+  g('dlSave').onclick = dlSave;
+  g('dlNew').onclick = () => { dlForm = { date: dlPlus(1), type: 'حديث', title: '', body: '', source: '' }; paintDaily(); };
+  document.querySelectorAll('#adaily [data-dl]').forEach(r => r.onclick = () => {
+    const d = r.dataset.dl, own = dlFind(d);
+    dlForm = own ? { date: own.date, type: own.type || 'معلومة', title: own.title || '', body: own.body || '', source: own.source || '' }
+                 : { date: d, type: 'حديث', title: '', body: '', source: '' };
+    paintDaily();
+  });
+}
+async function dlSave() {
+  const f = dlForm;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(f.date || '')) return toast('اختار التاريخ');
+  if (!String(f.title || '').trim() && !String(f.body || '').trim()) return toast('اكتب عنوان أو نص للكارت');
+  const rows = (draft.daily || []).filter(d => d && d.date !== f.date);
+  rows.push({ date: f.date, type: f.type, title: String(f.title || '').trim(), body: String(f.body || '').trim(), source: String(f.source || '').trim() });
+  rows.sort((a, b) => (a.date < b.date ? -1 : 1));
+  draft.daily = rows;
+  dlBusy = true; paintDaily();
+  let r = null;
+  try { r = await fetch('/api/site', { method: 'POST', headers: { 'x-code': adminCode, 'Content-Type': 'application/json' }, body: JSON.stringify(draft) }); } catch (e) {}
+  dlBusy = false;
+  if (!r || !r.ok) { paintDaily(); return toast((r && (await r.json().catch(() => ({}))).error) || 'مش قادر أحفظ'); }
+  const saved = await r.json().catch(() => null);
+  if (!saved) { paintDaily(); return toast('اتحفظ بس مفيش رد من السيرفر'); }
+  site = pickSite(saved);
+  draft = JSON.parse(JSON.stringify(site));
+  paintDaily();
+  toast(Array.isArray(saved.daily) ? 'اتحفظ ✅' : 'اتحفظ، بس السيرفر مش بيرجّع الكارت، اتأكد');
+}
+
+
 function editorModal() {
   const m = document.createElement('div'); m.className = 'modal'; m.id = 'admin';
   m.innerHTML = `<div class="box wide">
@@ -796,11 +1191,13 @@ function editorModal() {
       <button class="atab on" type="button" role="tab" aria-selected="true" data-atab="site">إعدادات الموقع</button>
       <button class="atab" type="button" role="tab" aria-selected="false" data-atab="subs">المواد</button>
       <button class="atab" type="button" role="tab" aria-selected="false" data-atab="stats">إحصائيات الزيارات</button>
+      <button class="atab" type="button" role="tab" aria-selected="false" data-atab="daily">الكارت اليومي</button>
     </div>
   </div>
   <div id="ed"></div>
   <div id="asubs" hidden></div>
   <div id="astats" hidden></div>
+  <div id="adaily" hidden></div>
   <div class="row" id="arow"><span class="anote" id="anote" hidden>التغييرات بتتحفظ أول ما تأكد</span><button class="btn pri" id="sv">حفظ</button><button class="btn" id="cx">إغلاق</button></div></div>`;
   document.body.append(m);
   const draw = () => { $('#ed').innerHTML = editorHTML(); bindEd(draw); };
@@ -817,20 +1214,28 @@ function editorModal() {
     });
     $('#asub').textContent = name === 'site' ? 'المواعيد والإعلانات والروابط'
       : name === 'subs' ? 'مواد كل قسم في الترم الأول والثاني'
+      : name === 'daily' ? 'كارت النهاردة اللي بيظهر للطلبة'
       : 'أرقام مجهولة: مفيش أسماء ولا عناوين';
   };
   const tab = name => {
+    if (name === 'daily') {
+      paint('daily');
+      $('#ed').hidden = true; $('#sv').hidden = true; $('#astats').hidden = true; $('#asubs').hidden = true;
+      $('#adaily').hidden = false; $('#anote').hidden = false; $('#arow').classList.add('sbs');
+      dlForm = null; paintDaily();
+      return;
+    }
     /* تاب الإحصائيات بيفتح بكود إدارة المحتوى نفسه، مفيش كود تاني */
     if (name === 'stats') {
       paint('stats');
-      $('#ed').hidden = true; $('#sv').hidden = true; $('#astats').hidden = false;
+      $('#ed').hidden = true; $('#sv').hidden = true; $('#astats').hidden = false; $('#adaily').hidden = true;
       $('#asubs').hidden = true; $('#anote').hidden = true; $('#arow').classList.remove('sbs');
       loadStats();
       return;
     }
     const subs = name === 'subs';
     paint(name);
-    $('#ed').hidden = subs; $('#sv').hidden = subs; $('#astats').hidden = true;
+    $('#ed').hidden = subs; $('#sv').hidden = subs; $('#astats').hidden = true; $('#adaily').hidden = true;
     $('#asubs').hidden = !subs; $('#anote').hidden = !subs; $('#arow').classList.toggle('sbs', subs);
     if (subs) loadSubs();
   };
@@ -1339,3 +1744,8 @@ function notifsView() {
     setTimeout(() => { card().classList.add('on'); }, 250);
   };
 })();
+
+/* تشغيل زرار الهدية والثيم المحفوظ */
+applySkin(skinGet());
+mountGift();
+unlockSoon();
