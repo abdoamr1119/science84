@@ -267,6 +267,24 @@ function cleanSite(input) {
       if (title && url) rows.push({ title, url });
     }
     if (rows.length) out.subLinks[t.section + '/' + t.subject] = rows;
+
+  /* مكتبة الكروت اليومية: الترتيب اللي بيتقدّم يوم بيوم، وكارت مكتوب ليوم معيّن */
+  out.cards = [];
+  for (const x of (Array.isArray(src.cards) ? src.cards : []).slice(0, 300)) {
+    if (!x || typeof x !== 'object') continue;
+    const h = cleanText(x.h || x.title, 140);
+    const raw = Array.isArray(x.b || x.body) ? (x.b || x.body) : String(x.body || '').split('\n');
+    const b = raw.map(l => cleanText(l, 500)).filter(Boolean).slice(0, 14);
+    if (!h && !b.length) continue;
+    out.cards.push({ t: cleanText(x.t || x.type, 20), h, b, s: cleanText(x.s || x.source, 180) });
+  }
+  out.daily = [];
+  for (const x of (Array.isArray(src.daily) ? src.daily : []).slice(0, 400)) {
+    if (!x || typeof x !== 'object') continue;
+    const date = cleanText(x.date, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+    out.daily.push({ date, type: cleanText(x.type, 20), title: cleanText(x.title, 140), body: cleanText(x.body, 900), source: cleanText(x.source, 180) });
+  }
   }
   out.exams.sort((a, b) => a.at.localeCompare(b.at));
   return out;
