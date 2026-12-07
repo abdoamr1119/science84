@@ -621,9 +621,7 @@ function bindEd(draw) {
 }
 
 /* ===== نافذة إدارة المحتوى: تاب الإعدادات زي ما هو، وتاب إحصائيات الزيارات ===== */
-const LOCK_ICON = '<svg viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10" rx="2.6"/><path d="M8.2 10.5V7.8a3.8 3.8 0 0 1 7.6 0v2.7"/><path d="M12 14.4v2.4"/></svg>';
-const XICON = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/></svg>';
-let statsRange = '7', statsCode = '', statsPrefetched = null;
+let statsRange = '7', statsPrefetched = null;
 
 /* ===== تاب المواد: إضافة وتعديل وحذف مواد كل قسم في الترمين =====
    كل عملية بتتحفظ لوحدها على طول، ومفيش زرار حفظ للنافذة. الكود بيتولد من الاسم
@@ -796,7 +794,7 @@ function editorModal() {
     <div class="atitle"><h3>إدارة المحتوى</h3><p class="sm" id="asub">المواعيد والإعلانات والروابط</p></div>
     <div class="atabs" role="tablist">
       <button class="atab on" type="button" role="tab" aria-selected="true" data-atab="site">إعدادات الموقع</button>
-      <button class="atab" type="button" role="tab" aria-selected="false" data-atab="subs">المواد<span class="abadge">جديد</span></button>
+      <button class="atab" type="button" role="tab" aria-selected="false" data-atab="subs">المواد</button>
       <button class="atab" type="button" role="tab" aria-selected="false" data-atab="stats">إحصائيات الزيارات</button>
     </div>
   </div>
@@ -822,15 +820,12 @@ function editorModal() {
       : 'أرقام مجهولة: مفيش أسماء ولا عناوين';
   };
   const tab = name => {
+    /* تاب الإحصائيات بيفتح بكود إدارة المحتوى نفسه، مفيش كود تاني */
     if (name === 'stats') {
-      /* الكود بيتطلب كل مرة، والتاب ما بيتفتحش غير لما الكود يعدي */
-      statsGate(ok => {
-        if (!ok) return;
-        paint('stats');
-        $('#ed').hidden = true; $('#sv').hidden = true; $('#astats').hidden = false;
-        $('#asubs').hidden = true; $('#anote').hidden = true; $('#arow').classList.remove('sbs');
-        loadStats();
-      });
+      paint('stats');
+      $('#ed').hidden = true; $('#sv').hidden = true; $('#astats').hidden = false;
+      $('#asubs').hidden = true; $('#anote').hidden = true; $('#arow').classList.remove('sbs');
+      loadStats();
       return;
     }
     const subs = name === 'subs';
@@ -840,41 +835,6 @@ function editorModal() {
     if (subs) loadSubs();
   };
   document.querySelectorAll('#admin [data-atab]').forEach(b => b.onclick = () => tab(b.dataset.atab));
-}
-
-/* شاشة الكود: بتتطلب كل مرة، والدخول مش بيتحفظ في المتصفح */
-function statsGate(done) {
-  const m = document.createElement('div'); m.className = 'modal'; m.id = 'sgate';
-  m.innerHTML = `<div class="box gate">
-    <div class="gico">${LOCK_ICON}</div>
-    <h3>إحصائيات الزيارات</h3>
-    <p class="sm gsub">الصفحة دي ليك انت بس، اكتب كود الإحصائيات عشان تفتحها.</p>
-    <label for="gk">كود الإحصائيات</label>
-    <input id="gk" type="password" autocomplete="off" dir="ltr">
-    <p class="gerr" id="gerr" hidden>${XICON}<span>الكود غلط. جرّب تاني.</span></p>
-    <div class="row"><button class="btn pri" id="gok" type="button">دخول</button><button class="btn" id="gno" type="button">إلغاء</button></div>
-    <p class="gnote">ده كود الإحصائيات، مش كود إدارة المحتوى. الدخول مش بيتحفظ في المتصفح، وبيتطلب كل مرة.</p>
-  </div>`;
-  document.body.append(m);
-  const inp = $('#gk'), err = $('#gerr'), ok = $('#gok');
-  const shut = v => { m.remove(); done(v); };
-  const bad = msg => { inp.classList.add('bad'); err.hidden = false; err.querySelector('span').textContent = msg; };
-  $('#gno').onclick = () => shut(false);
-  const go = async () => {
-    const c = inp.value.trim();
-    if (!c) return bad('اكتب الكود الأول.');
-    ok.disabled = true; ok.textContent = 'بيتحقق...';
-    let r = null;
-    try { r = await fetch('/api/stats?range=' + statsRange, { headers: { 'x-code': c }, cache: 'no-store' }); } catch (e) {}
-    ok.disabled = false; ok.textContent = 'دخول';
-    if (!r || !r.ok) { bad('الكود غلط. جرّب تاني.'); try { inp.select(); } catch (e) {} return; }
-    statsCode = c;
-    try { statsPrefetched = await r.json(); } catch (e) { statsPrefetched = null; }
-    shut(true);
-  };
-  ok.onclick = go;
-  inp.onkeydown = e => { if (e.key === 'Enter') go(); };
-  setTimeout(() => { try { inp.focus(); } catch (e) {} }, 60);
 }
 
 const num = n => Number(n || 0).toLocaleString('en-US');
@@ -889,7 +849,7 @@ async function loadStats() {
   statsPrefetched = null;
   if (!d) {
     try {
-      const r = await fetch('/api/stats?range=' + statsRange, { headers: { 'x-code': statsCode }, cache: 'no-store' });
+      const r = await fetch('/api/stats?range=' + statsRange, { headers: { 'x-code': adminCode }, cache: 'no-store' });
       if (r.ok) d = await r.json();
     } catch (e) {}
   }
