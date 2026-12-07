@@ -202,7 +202,7 @@ const SKINS = [
   { id: 'bahri',    ar: 'بحري',          sw: ['#0b3b4f', '#5fe3c0', '#e6f3f0'] },
   { id: 'purple',   ar: 'ليل بنفسجي',    sw: ['#1b0f2e', '#a06bff', '#f0e8ff'] },
   { id: 'emerald',  ar: 'ليموني',        sw: ['#f5fce8', '#9ed11f', '#1e2a0a'] },
-  { id: 'wine',     ar: 'نبيتي',         sw: ['#2a0d13', '#d4405f', '#ffe3e8'] },
+  { id: 'olive',    ar: 'زيتي',          sw: ['#171d0e', '#9fb43a', '#f2f0e2'] },
   { id: 'midnight', ar: 'كحلي ملكي',     sw: ['#0c1a30', '#4d7fff', '#dbe6ff'] },
   { id: 'charcoal', ar: 'فحمي',          sw: ['#17181b', '#9aa4ad', '#e9eef1'] },
   { id: 'sky',      ar: 'سماوي',         sw: ['#e9f2fb', '#3aa0e0', '#0f2233'] },
@@ -274,7 +274,7 @@ function claimCard() {
   return { ok: true, s: s, opened: opened };
 }
 
-const skinGet = () => { try { const v = localStorage.getItem(TKEY) || 'bahri'; return v === 'grey' ? 'sky' : v; } catch (e) { return 'bahri'; } };
+const skinGet = () => { try { const v = localStorage.getItem(TKEY) || 'bahri'; return v === 'grey' ? 'sky' : (v === 'wine' ? 'olive' : v); } catch (e) { return 'bahri'; } };
 function applySkin(id) {
   const root = document.documentElement;
   if (!id || id === 'bahri') root.removeAttribute('data-skin'); else root.setAttribute('data-skin', id);
