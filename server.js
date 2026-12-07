@@ -102,6 +102,106 @@ const SECTIONS = [
 ];
 const TYPES = ['lecture', 'section', 'exam', 'summary', 'other'];
 
+/* ===== المواد اللي بتتضاف من تاب «المواد» =====
+   المواد الأصلية فوق ثابتة في الكود وبتفضل زي ما هي. اللي بيتضاف من النافذة بيتحفظ في
+   نفس محتوى الموقع (content.json) وبيتدمج مع الأصلي وقت القراءة:
+   subjects = مواد جديدة · renames = تغيير اسم مادة أصلية · hidden = مادة أصلية متشالة.
+   s1 = الترم الأول، s2 = الترم الثاني. كود المادة فريد جوه القسم في الترمين،
+   لأن الملف بيتسجل باسم القسم وكود المادة بس. */
+const SEMS = ['s1', 's2'];
+const SUBJ_RE = /^[a-z0-9][a-z0-9-]{1,39}$/;
+const subjId = v => { const s = String(v == null ? '' : v).trim().toLowerCase(); return SUBJ_RE.test(s) ? s : ''; };
+const blankMap = () => ({ s1: {}, s2: {} });
+
+function cleanSubjects(src) {
+  const out = blankMap(), used = {};
+  for (const s of SECTIONS) used[s.id] = new Set(s.subs.map(x => x.id));   /* كود الأصلية محجوز */
+  const raw = src && typeof src === 'object' && src.subjects && typeof src.subjects === 'object' && !Array.isArray(src.subjects) ? src.subjects : {};
+  for (const sem of SEMS) {
+    const per = raw[sem] && typeof raw[sem] === 'object' && !Array.isArray(raw[sem]) ? raw[sem] : {};
+    for (const secId of Object.keys(per).slice(0, 40)) {
+      if (!used[secId]) continue;
+      const rows = [];
+      for (const x of (Array.isArray(per[secId]) ? per[secId] : []).slice(0, 150)) {
+        if (!x || typeof x !== 'object') continue;
+        const id = subjId(x.id), ar = cleanText(x.ar, 80);
+        if (!id || !ar || used[secId].has(id)) continue;
+        used[secId].add(id); rows.push({ id, ar });
+      }
+      if (rows.length) out[sem][secId] = rows;
+    }
+  }
+  return out;
+}
+function cleanRenames(src) {
+  const out = {};
+  const raw = src && typeof src === 'object' && src.renames && typeof src.renames === 'object' && !Array.isArray(src.renames) ? src.renames : {};
+  for (const k of Object.keys(raw).slice(0, 400)) {
+    const parts = String(k).split('/');
+    const sec = SECTIONS.find(x => x.id === parts[0]);
+    if (!sec || !sec.subs.some(x => x.id === parts[1])) continue;
+    const ar = cleanText(raw[k], 80);
+    if (ar) out[sec.id + '/' + parts[1]] = ar;
+  }
+  return out;
+}
+function cleanHidden(src) {
+  const out = blankMap();
+  const raw = src && typeof src === 'object' && src.hidden && typeof src.hidden === 'object' && !Array.isArray(src.hidden) ? src.hidden : {};
+  for (const sem of SEMS) {
+    const per = raw[sem] && typeof raw[sem] === 'object' && !Array.isArray(raw[sem]) ? raw[sem] : {};
+    for (const secId of Object.keys(per).slice(0, 40)) {
+      const sec = SECTIONS.find(x => x.id === secId); if (!sec) continue;
+      const ids = (Array.isArray(per[secId]) ? per[secId] : []).map(subjId).filter(id => id && sec.subs.some(x => x.id === id));
+      if (ids.length) out[sem][secId] = Array.from(new Set(ids)).slice(0, 150);
+    }
+  }
+  return out;
+}
+/* الأقسام الفعلية للترم: الأصلي (الترم الأول بس) + اللي اتضاف، ناقص اللي اتشال، مع الأسماء المعدلة */
+function sectionsOf(data, sem) {
+  const extra = (data && data.subjects && data.subjects[sem]) || {};
+  const hid = (data && data.hidden && data.hidden[sem]) || {};
+  const ren = (data && data.renames) || {};
+  return SECTIONS.map(s => {
+    const subs = [];
+    if (sem !== 's2') {
+      for (const x of s.subs) {
+        if ((hid[s.id] || []).indexOf(x.id) >= 0) continue;
+        subs.push({ id: x.id, ar: ren[s.id + '/' + x.id] || x.ar, base: 1 });
+      }
+    }
+    for (const x of (extra[s.id] || [])) subs.push({ id: x.id, ar: x.ar });
+    return { id: s.id, ar: s.ar, en: s.en, subs };
+  });
+}
+/* كل مواد القسم في الترمين (المادة بتتحمل بقسم وكود بس) */
+function subsIn(section, data) {
+  const out = [];
+  for (const sem of SEMS) {
+    const s = sectionsOf(data, sem).find(x => x.id === section);
+    if (s) for (const x of s.subs) out.push({ id: x.id, ar: x.ar, sem, base: !!x.base });
+  }
+  return out;
+}
+const withSections = d => Object.assign({}, d, { sections: sectionsOf(d, 's1'), sections2: sectionsOf(d, 's2') });
+/* صفوف تاب المواد: كل مادة في القسم والترم، وعدد ملفاتها، والمتشالة كمان */
+function subsView(data, sem, section, list) {
+  const sec = sectionsOf(data, sem).find(x => x.id === section) || { subs: [] };
+  const hid = ((data.hidden || {})[sem] || {})[section] || [];
+  const base = ((SECTIONS.find(x => x.id === section) || {}).subs) || [];
+  const rows = sec.subs.map(x => ({ id: x.id, ar: x.ar, base: !!x.base, hidden: false, files: list.filter(f => f.section === section && f.subject === x.id).length }));
+  for (const id of hid) {
+    const b = base.find(x => x.id === id);
+    if (b) rows.push({ id: b.id, ar: b.ar, base: true, hidden: true, files: 0 });
+  }
+  return {
+    sem, section,
+    rows,
+    total: { subs: rows.filter(r => !r.hidden).length, files: rows.filter(r => !r.hidden).reduce((a, r) => a + r.files, 0) }
+  };
+}
+
 // محتوى الصفحة الرئيسية: المواعيد والإعلانات والروابط (بيتحفظ في Supabase أو على القرص)
 const SITE_PATH = '_site/content.json';
 const LOCAL_SITE = path.join(DATA, 'site.json');
@@ -114,12 +214,13 @@ const json = (res, code, obj) => { res.writeHead(code, { 'Content-Type': 'applic
 const authed = req => !CODE || req.headers['x-code'] === CODE;
 const statsAuthed = req => !STATS_CODE || req.headers['x-code'] === STATS_CODE;
 
-function validTarget(section, subject) {
+function validTarget(section, subject, data) {
   const s = SECTIONS.find(x => x.id === section);
   if (!s) return null;
-  const sub = s.subs.find(x => x.id === subject);
-  return sub ? { section: s.id, subject: sub.id } : null;
+  const hit = subsIn(section, data).find(x => x.id === subject);
+  return hit ? { section: s.id, subject: hit.id, sem: hit.sem } : null;
 }
+const siteOr = async () => { try { return await readSite(); } catch (e) { return cleanSite(null); } };
 
 // مسار المرفق جوه الموقع: /m/<اسم>.jpg — الاسم بس اللي بيتحفظ في المحتوى
 const cleanMedia = v => {
@@ -131,7 +232,9 @@ const cleanUrl = v => { const u = String(v || '').trim().slice(0, 400); return /
 function cleanSite(input) {
   const src = input && typeof input === 'object' ? input : {};
   const arr = v => (Array.isArray(v) ? v.slice(0, 80) : []);
-  const out = { exams: [], announcements: [], links: [], subLinks: {} };
+  const subjects = cleanSubjects(src), renames = cleanRenames(src), hidden = cleanHidden(src);
+  const self = { subjects, renames, hidden };
+  const out = { exams: [], announcements: [], links: [], subLinks: {}, subjects, renames, hidden };
   for (const x of arr(src.exams)) {
     if (!x || typeof x !== 'object') continue;
     const title = cleanText(x.title, 120), at = cleanText(x.at, 30);
@@ -158,7 +261,7 @@ function cleanSite(input) {
   const subs = src.subLinks && typeof src.subLinks === 'object' && !Array.isArray(src.subLinks) ? src.subLinks : {};
   for (const k of Object.keys(subs).slice(0, 400)) {
     const parts = String(k).split('/');
-    const t = validTarget(parts[0], parts[1]);
+    const t = validTarget(parts[0], parts[1], self);
     if (!t) continue;
     const rows = [];
     for (const x of (Array.isArray(subs[k]) ? subs[k] : []).slice(0, 30)) {
@@ -631,7 +734,7 @@ async function handle(req, res) {
   }
 
   if (p === '/api/site' && req.method === 'GET') {
-    try { return json(res, 200, await readSite()); } catch (e) { console.error(e); return json(res, 200, cleanSite(null)); }
+    try { return json(res, 200, withSections(await readSite())); } catch (e) { console.error(e); return json(res, 200, withSections(cleanSite(null))); }
   }
 
   /* فحص كود الرفع من غير ما نكتب أي حاجة (بيستخدمه محرر روابط المادة) */
@@ -647,9 +750,13 @@ async function handle(req, res) {
     await new Promise(done => req.on('end', done).on('aborted', done));
     let body = null;
     try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return json(res, 400, { error: 'البيانات غلط' }); }
-    const data = cleanSite(body);
+    /* لو العميل مش باعت subjects (نسخة قديمة من app.js في كاش المتصفح) منمسحهاش */
     let prev = null;
     try { prev = await readSite(); } catch (e) {}
+    if (prev && body && typeof body === 'object' && !Array.isArray(body)) {
+      for (const k of ['subjects', 'renames', 'hidden']) if (body[k] === undefined) body[k] = prev[k];
+    }
+    const data = cleanSite(body);
     try { await writeSite(data); } catch (e) { console.error(e); return json(res, 502, { error: 'مش قادر أحفظ دلوقتي' }); }
     /* المرفقات اللي اتشالت من الإعلانات بتتمسح من التخزين (المرفقات بس، مش أي حاجة تانية) */
     if (prev) {
@@ -673,7 +780,99 @@ async function handle(req, res) {
         for (const j of jobs) await pushSend(j);
       } catch (e) { console.error('push', e.message); }
     }
-    return json(res, 200, data);
+    return json(res, 200, withSections(data));
+  }
+
+  /* ===== تاب المواد: قراءة مواد قسم في ترم، وإضافة/تعديل/حذف مادة (بكود الرفع) =====
+     كل عملية بتتحفظ لوحدها على طول. مفيش حذف لمادة فيها ملفات: بيترفض وبيقول عدد الملفات. */
+  if (p === '/api/subs' && req.method === 'GET') {
+    if (!authed(req)) return json(res, 401, { error: 'كود الرفع غلط' });
+    const sem = url.searchParams.get('sem') === 's2' ? 's2' : 's1';
+    const section = String(url.searchParams.get('section') || '');
+    const sec = SECTIONS.find(s => s.id === section);
+    if (!sec) return json(res, 400, { error: 'القسم غلط' });
+    let data = null, list = [];
+    try { data = await readSite(); } catch (e) { return json(res, 502, { error: 'مش قادر أقرا المحتوى دلوقتي' }); }
+    try { list = await listFiles(); } catch (e) { list = []; }
+    return json(res, 200, subsView(data, sem, section, list));
+  }
+
+  if (p === '/api/subs' && req.method === 'POST') {
+    if (!authed(req)) return json(res, 401, { error: 'كود الرفع غلط' });
+    const buf = await readBody(req, 20000);
+    if (!buf) return json(res, 413, { error: 'البيانات كبيرة' });
+    let body = null;
+    try { body = JSON.parse(buf.toString('utf8')); } catch { return json(res, 400, { error: 'البيانات غلط' }); }
+    const op = String((body && body.op) || '');
+    const sem = body && body.sem === 's2' ? 's2' : 's1';
+    const section = String((body && body.section) || '');
+    const sec = SECTIONS.find(s => s.id === section);
+    if (!sec) return json(res, 400, { error: 'القسم غلط' });
+    let data = null, list = [];
+    try { data = await readSite(); } catch (e) { return json(res, 502, { error: 'مش قادر أقرا المحتوى دلوقتي' }); }
+    try { list = await listFiles(); } catch (e) { return json(res, 502, { error: 'مش قادر أتأكد من ملفات المادة دلوقتي' }); }
+    const id = subjId(body && body.id);
+    const ar = cleanText(body && body.ar, 80);
+    const filesOf = x => list.filter(f => f.section === section && f.subject === x).length;
+    const subs = JSON.parse(JSON.stringify(data.subjects || blankMap()));
+    const hidden = JSON.parse(JSON.stringify(data.hidden || blankMap()));
+    const renames = Object.assign({}, data.renames || {});
+    for (const k of SEMS) { subs[k] = subs[k] || {}; hidden[k] = hidden[k] || {}; }
+    const mine = subs[sem][section] || (subs[sem][section] = []);
+    const hid = hidden[sem][section] || (hidden[sem][section] = []);
+    const isBase = sec.subs.some(x => x.id === id);
+    const next = { subjects: subs, renames, hidden, exams: data.exams, announcements: data.announcements, links: data.links, subLinks: data.subLinks };
+    let okMsg = '';
+
+    if (op === 'add') {
+      if (!ar) return json(res, 400, { error: 'اكتب اسم المادة' });
+      if (!id) return json(res, 400, { error: 'الكود لازم حروف إنجليزي صغيرة وأرقام وشرطات، ٢ حروف على الأقل' });
+      if (subsIn(section, data).some(x => x.id === id)) return json(res, 409, { error: 'الكود ده مستخدم في القسم، جرّب كود تاني' });
+      mine.push({ id, ar });
+      okMsg = 'اتضافت';
+    } else if (op === 'edit') {
+      if (!id) return json(res, 400, { error: 'المادة مش معروفة' });
+      if (!ar) return json(res, 400, { error: 'اكتب اسم المادة' });
+      const newId = subjId(body && body.newId) || id;
+      const row = mine.find(x => x.id === id);
+      if (isBase) {
+        /* مادة أصلية: الاسم بس بيتغير، الكود ثابت عشان اللينكات القديمة */
+        if (newId !== id) return json(res, 400, { error: 'كود المادة الأصلية مش بيتغير عشان اللينكات القديمة' });
+        renames[section + '/' + id] = ar;
+      } else if (row) {
+        row.ar = ar;
+        if (newId !== id) {
+          if (filesOf(id) > 0) return json(res, 409, { error: 'المادة فيها ملفات، فكودها مش بيتغير عشان ملفاتها ولينكاتها' });
+          if (subsIn(section, data).some(x => x.id === newId)) return json(res, 409, { error: 'الكود الجديد مستخدم في القسم' });
+          if (data.subLinks && data.subLinks[section + '/' + id]) { next.subLinks[section + '/' + newId] = next.subLinks[section + '/' + id]; delete next.subLinks[section + '/' + id]; }
+          row.id = newId;
+        }
+      } else return json(res, 404, { error: 'المادة مش موجودة' });
+      okMsg = 'اتعدلت';
+    } else if (op === 'del') {
+      if (!id) return json(res, 400, { error: 'المادة مش معروفة' });
+      const n = filesOf(id);
+      if (n > 0) return json(res, 409, { error: 'المادة فيها ' + n + ' ملف. انقل الملفات أو امسحها الأول، وبعدها امسح المادة.', files: n });
+      if (isBase) { if (hid.indexOf(id) < 0) hid.push(id); }
+      else {
+        const i = mine.findIndex(x => x.id === id);
+        if (i < 0) return json(res, 404, { error: 'المادة مش موجودة' });
+        mine.splice(i, 1);
+      }
+      if (next.subLinks && next.subLinks[section + '/' + id]) delete next.subLinks[section + '/' + id];
+      okMsg = 'اتشالت';
+    } else if (op === 'restore') {
+      const i = hid.indexOf(id);
+      if (i < 0) return json(res, 404, { error: 'المادة مش محذوفة' });
+      hid.splice(i, 1);
+      okMsg = 'رجعت';
+    } else return json(res, 400, { error: 'العملية غلط' });
+
+    for (const k of SEMS) for (const sid of Object.keys(subs[k])) if (!subs[k][sid].length) delete subs[k][sid];
+    for (const k of SEMS) for (const sid of Object.keys(hidden[k])) if (!hidden[k][sid].length) delete hidden[k][sid];
+    let saved = null;
+    try { saved = cleanSite(next); await writeSite(saved); } catch (e) { console.error(e); return json(res, 502, { error: 'مش قادر أحفظ دلوقتي' }); }
+    return json(res, 200, Object.assign({ ok: true, message: okMsg }, subsView(saved, sem, section, list)));
   }
 
 
@@ -681,7 +880,7 @@ async function handle(req, res) {
 
   if (p === '/api/upload/start' && req.method === 'POST') {
     if (!authed(req)) return json(res, 401, { error: 'كود الرفع غلط' });
-    const target = validTarget(req.headers['x-section'], req.headers['x-subject']);
+    const target = validTarget(req.headers['x-section'], req.headers['x-subject'], await siteOr());
     const type = req.headers['x-type'] || 'other';
     const title = decodeURIComponent(req.headers['x-title'] || '').trim().slice(0, 150);
     const size = Number(req.headers['x-size'] || 0);
@@ -721,7 +920,7 @@ async function handle(req, res) {
 
   if (p === '/api/files' && req.method === 'POST') {
     if (!authed(req)) return json(res, 401, { error: 'كود الرفع غلط' });
-    const target = validTarget(req.headers['x-section'], req.headers['x-subject']);
+    const target = validTarget(req.headers['x-section'], req.headers['x-subject'], await siteOr());
     const type = req.headers['x-type'] || 'other';
     const title = decodeURIComponent(req.headers['x-title'] || '').trim().slice(0, 150);
     if (!target) return json(res, 400, { error: 'القسم أو المادة غلط' });
