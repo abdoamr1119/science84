@@ -482,7 +482,7 @@ html[data-theme="dark"] .emptybox .ebic{background:color-mix(in srgb,var(--c) 26
 .sbrow .sbinfo small{display:block;color:var(--muted);font-size:.8rem;margin-top:1px}
 .sbrow .sbacts{flex:none;display:flex;gap:6px;align-items:center}
 .sbrow.off{opacity:.55}
-.sbbtn{width:32px;height:32px;padding:0;display:grid;place-items:center;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--muted);cursor:pointer;transition:border-color .15s,color .15s}
+.sbbtn{width:32px;height:32px;padding:0;display:grid;place-items:center;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink);cursor:pointer;transition:border-color .15s,color .15s}
 .sbbtn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;display:block}
 .sbbtn:hover{border-color:var(--deep);color:var(--ink)}
 .sbbtn.sbdel{color:#b3261e}
@@ -507,6 +507,7 @@ html[data-theme="dark"] .emptybox .ebic{background:color-mix(in srgb,var(--c) 26
 .box .row.sbs .btn{flex:0 0 auto}
 html[data-theme="dark"] .sbrow,html[data-theme="dark"] .sbform,html[data-theme="dark"] .sbempty{background:color-mix(in srgb,var(--mint) 6%,var(--card))}
 html[data-theme="dark"] .sbhead .semsw-seg.on{background:var(--mint);color:#062430;border-color:var(--mint)}
+html[data-theme="dark"] .sbbtn{color:var(--muted)}
 html[data-theme="dark"] .sbbtn.sbdel{color:#ff8a80}
 html[data-theme="dark"] .sbbtn.sbdel:hover{border-color:#ff8a80;background:color-mix(in srgb,#ff8a80 12%,var(--card))}
 html[data-theme="dark"] .abadge{color:#062430}
