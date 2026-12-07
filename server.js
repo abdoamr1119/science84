@@ -5,8 +5,6 @@ const http = require('http'), fs = require('fs'), path = require('path'), crypto
 
 const PORT = process.env.PORT || 3000;
 const CODE = process.env.UPLOAD_CODE || ''; // لو اتحدد: الرفع والحذف يحتاجوا الكود ده
-// كود الإحصائيات لوحده: لو STATS_CODE مش متحدد بيرجع لكود الرفع زي الأول
-const STATS_CODE = (process.env.STATS_CODE || '').trim() || CODE;
 const SB_URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
 const SB_KEY = process.env.SUPABASE_KEY || '';
 const BUCKET = process.env.SUPABASE_BUCKET || 'files';
@@ -212,7 +210,6 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=u
 const ICONS = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'icons.json'), 'utf8')); } catch (e) { return {}; } })();
 const json = (res, code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
 const authed = req => !CODE || req.headers['x-code'] === CODE;
-const statsAuthed = req => !STATS_CODE || req.headers['x-code'] === STATS_CODE;
 
 function validTarget(section, subject, data) {
   const s = SECTIONS.find(x => x.id === section);
@@ -706,9 +703,9 @@ async function handle(req, res) {
     return json(res, 200, { ok: !!ok });
   }
 
-  /* أرقام الزيارات: بكود الإحصائيات (STATS_CODE) بس، ومفيش أي تفصيل عن أي زائر */
+  /* أرقام الزيارات: بكود إدارة المحتوى نفسه، ومفيش أي تفصيل عن أي زائر */
   if (p === '/api/stats' && req.method === 'GET') {
-    if (!statsAuthed(req)) return json(res, 401, { error: 'الكود غلط' });
+    if (!authed(req)) return json(res, 401, { error: 'الكود غلط' });
     const r = url.searchParams.get('range') || '7';
     const n = r === 'today' ? 1 : r === '30' ? 30 : 7;
     try { await ensureStats(); } catch (e) { console.error('stats', e.message); }
