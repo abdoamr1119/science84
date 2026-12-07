@@ -446,3 +446,22 @@ html[data-theme="dark"] .frk{background:var(--mint);color:#062430}
   .sbarw{height:96px}
   .sbv,.sbl{font-size:.62rem}
 }
+
+/* ===== مفتاح الترم: سطر لوحده بين الهيرو وشبكة الأقسام ===== */
+.semsw{display:inline-flex;gap:4px;padding:4px;margin:0 0 18px;background:var(--card);border:1px solid var(--line);border-radius:99px}
+.semsw-seg{border:1px solid transparent;border-radius:99px;padding:7px 22px;font:inherit;font-size:.92rem;font-weight:600;color:var(--ink);text-decoration:none;white-space:nowrap;transition:background .15s,color .15s,border-color .15s}
+.semsw-seg:hover{background:color-mix(in srgb,var(--deep) 8%,var(--card))}
+.semsw-seg.on{background:var(--deep);color:#fff;border-color:var(--deep)}
+html[data-theme="dark"] .semsw-seg:hover{background:color-mix(in srgb,var(--mint) 12%,var(--card))}
+html[data-theme="dark"] .semsw-seg.on{background:var(--mint);color:#062430;border-color:var(--mint)}
+@media(max-width:560px){.semsw{display:flex;width:100%}.semsw-seg{flex:1;text-align:center;padding:9px 10px}}
+
+/* ===== القسم في الترم التاني ولسه مفيش فيه مواد ===== */
+.emptybox{max-width:640px;margin:30px auto;background:var(--card);border:1px solid var(--line);border-radius:22px;padding:34px 24px;text-align:center;box-shadow:0 8px 26px #0b3b4f0f}
+.emptybox .ebic{width:62px;height:62px;border-radius:16px;margin:0 auto 16px;display:grid;place-items:center;background:color-mix(in srgb,var(--c) 14%,var(--card))}
+.emptybox .ebic svg{width:32px;height:32px;stroke:var(--c);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.emptybox h2{margin:0 0 8px;font-size:1.25rem}
+.emptybox p{margin:0 0 20px;color:var(--muted);font-size:.95rem;line-height:1.7}
+.emptybox .btn{display:inline-block;padding:9px 24px;border-radius:99px}
+html[data-theme="dark"] .emptybox{box-shadow:none}
+html[data-theme="dark"] .emptybox .ebic{background:color-mix(in srgb,var(--c) 26%,var(--card))}
