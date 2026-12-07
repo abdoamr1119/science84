@@ -207,7 +207,7 @@ function sectionView(id, sem) {
   const head = `<div class="head" style="--c:${c}"><div class="ic">${icon(id)}</div><div><h1>${esc(s.ar)}</h1><div class="sm">${esc(s.en || '')} · ${s.subs.length} مادة</div></div></div>`;
   if (!s.subs.length) {
     app.innerHTML = crumb + head
-      + `<div class="emptybox"><div class="ebic">${FOLDER_ICO}</div><h2>لسه مفيش مواد في القسم ده</h2><p>${esc(s.ar)} في ${semAr(sem)} هيظهر هنا أول ما المواد تتنزل.</p><a class="btn" href="${semRoot(sem)}">ارجع لصفحة ${semAr(sem)}</a></div>`;
+      + `<div class="emptybox"><div class="ebic">${FOLDER_ICO}</div><h2>لسه مفيش مواد في القسم ده</h2><p>${esc(s.ar)} في ${semAr(sem)} هيظهر هنا أول ما المواد تتنزل.</p><a class="btn" href="#/">ارجع لصفحة الترم الأول</a></div>`;
     bindCommon();
     return;
   }
