@@ -655,3 +655,19 @@ html[data-skin="king"] .gsrc,html[data-skin="king"] .gneed{color:#8a6a26}
  background:linear-gradient(90deg,#7a5220,#e8c477 24%,#fff3d4 50%,#e8c477 76%,#7a5220);color:#2a1a06;
  font-family:Cairo,Tahoma,sans-serif;font-size:.72rem;font-weight:800;box-shadow:0 6px 18px #00000073}
 #kingribbon svg{width:14px;height:14px}
+
+/* تاب الكارت اليومي: مكتبة الكروت القابلة للترتيب */
+.dllib{display:flex;flex-direction:column;gap:10px;margin-top:6px}
+.dlcard{border:1px solid var(--line);border-radius:14px;padding:10px 12px;background:color-mix(in srgb,var(--mint) 6%,var(--card))}
+.dlchead{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.dlnum{min-width:32px;height:24px;padding:0 8px;border-radius:99px;background:var(--deep);color:#fff;font-size:.75rem;font-weight:800;display:inline-flex;align-items:center;justify-content:center}
+.dlctype{font-size:.78rem;color:var(--muted);font-weight:700}
+.dlcbtns{margin-inline-start:auto;display:flex;gap:6px}
+.dlmv{width:32px;height:30px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:.75rem;cursor:pointer;line-height:1}
+.dlmv.del{color:#c0392b;border-color:#c0392b66}
+.dlct,.dlcs{width:100%;margin-bottom:6px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:.9rem}
+.dlcb{width:100%;margin-bottom:6px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:.9rem;resize:vertical;line-height:1.7}
+.dlcard .dlchips{margin-top:2px}
+
+/* زر الهدية مايغطّيش أي نافذة مفتوحة */
+body:has(#admin) .fab,body:has(.usheet) .fab,body:has(.sheetwrap.on) .fab,body:has(.notiwrap) .fab{display:none}
