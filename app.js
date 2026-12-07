@@ -17,7 +17,8 @@ let site = { exams: [], announcements: [], links: [], subLinks: {}, subjects: { 
 const pickSite = s => ({
   exams: (s && s.exams) || [], announcements: (s && s.announcements) || [], links: (s && s.links) || [], subLinks: (s && s.subLinks) || {},
   subjects: (s && s.subjects) || { s1: {}, s2: {} }, hidden: (s && s.hidden) || { s1: {}, s2: {} }, renames: (s && s.renames) || {},
-  daily: (s && Array.isArray(s.daily)) ? s.daily : []
+  daily: (s && Array.isArray(s.daily)) ? s.daily : [],
+  cards: (s && Array.isArray(s.cards)) ? s.cards : []
 });
 const FKEY = 'fav84';
 let favs = new Set();
@@ -227,9 +228,13 @@ function cairoToday() {
   }
 }
 const dayIndex = iso => Math.round((Date.parse(iso + 'T00:00:00Z') - Date.parse(DAY0 + 'T00:00:00Z')) / 86400000);
+function library() {
+  const a = site && site.cards;
+  return (Array.isArray(a) && a.length) ? a : CARDS;
+}
 function cardForDate(iso) {
-  const k = ((dayIndex(iso) % CARDS.length) + CARDS.length) % CARDS.length;
-  return CARDS[k];
+  const L = library(), k = ((dayIndex(iso) % L.length) + L.length) % L.length, c = L[k];
+  return { t: c.t || 'معلومة', h: c.h || c.title || '', b: cardLines(c), s: c.s || c.source || '' };
 }
 const cardLines = c => Array.isArray(c.b || c.body) ? (c.b || c.body) : String(c.body || '').split('\n').filter(Boolean);
 function cardToday() {
@@ -1116,33 +1121,50 @@ async function postSub(body) {
 
 /* ===== تاب الكارت اليومي في إدارة المحتوى ===== */
 const DL_TYPES = ['حديث', 'معلومة', 'نصيحة'];
-let dlForm = null, dlBusy = false;
+let dlForm = null, dlBusy = false, dlLibBusy = false;
 const dlPlus = n => { const d = new Date(Date.parse(cairoToday() + 'T00:00:00Z') + n * 86400000); return d.toISOString().slice(0, 10); };
 const dlFind = date => (draft.daily || []).find(d => d && d.date === date);
+const dlLib = () => (Array.isArray(draft.cards) && draft.cards.length) ? draft.cards : CARDS.map(c => ({ t: c.t, h: c.h, b: (c.b || []).slice(), s: c.s || '' }));
+function dlCardHTML(c, i) {
+  return '<div class="dlcard" data-li="' + i + '">'
+    + '<div class="dlchead"><span class="dlnum">' + ar(i + 1) + '</span>'
+    + '<span class="dlctype">' + esc(c.t || '') + '</span>'
+    + '<span class="dlcbtns"><button type="button" class="dlmv" data-mv="up" data-i="' + i + '" aria-label="طلّع فوق">&#9650;</button>'
+    + '<button type="button" class="dlmv" data-mv="dn" data-i="' + i + '" aria-label="نزّل تحت">&#9660;</button>'
+    + '<button type="button" class="dlmv del" data-rm="' + i + '" aria-label="احذف الكارت">&#10005;</button></span></div>'
+    + '<input class="dlct" data-f="h" data-i="' + i + '" value="' + esc(c.h || '') + '" placeholder="العنوان" autocomplete="off">'
+    + '<textarea class="dlcb" data-f="b" data-i="' + i + '" rows="2" placeholder="النص، وكل سطر لوحده">' + esc((c.b || []).join('\n')) + '</textarea>'
+    + '<input class="dlcs" data-f="s" data-i="' + i + '" value="' + esc(c.s || '') + '" placeholder="المصدر (اختياري)" autocomplete="off">'
+    + '<div class="dlchips">' + DL_TYPES.map(x => '<button type="button" class="dlchip' + (c.t === x ? ' on' : '') + '" data-lt="' + i + '" data-v="' + x + '">' + x + '</button>').join('') + '</div></div>';
+}
 function dlHTML() {
-  const t = cairoToday();
+  const t = cairoToday(), lib = dlLib();
   if (!dlForm) dlForm = { date: t, type: 'حديث', title: '', body: '', source: '' };
   const f = dlForm;
   const rows = Array.from({ length: 14 }, (_, i) => dlPlus(i)).map(d => {
-    const own = dlFind(d), lib = cardForDate(d);
+    const own = dlFind(d), lib0 = cardForDate(d);
     const when = d === t ? 'النهاردة' : new Date(d + 'T12:00:00Z').toLocaleDateString('ar-EG', { weekday: 'short', day: 'numeric', month: 'short' });
     return '<div class="dlrow' + (own ? ' has' : '') + '" data-dl="' + d + '"><span class="dlwhen">' + esc(when) + '</span>'
-      + '<small>' + (own ? 'مكتوب: ' + esc(own.title || '') : 'من المكتبة: ' + esc(lib.h)) + '</small>'
+      + '<small>' + (own ? 'مكتوب: ' + esc(own.title || '') : 'من المكتبة: ' + esc(lib0.h || '')) + '</small>'
       + '<b>' + (own ? 'مكتوب' : 'فاضي') + '</b></div>';
   }).join('');
-  return '<div class="dlnote">أي يوم فاضي بياخد كارت من المكتبة الجاهزة (' + ar(CARDS.length) + ' كارت)، فالكارت مش بيطلع فاضي للطالب.</div>'
-    + '<div class="eg"><h4>كارت يوم</h4>'
+  return '<div class="dlnote">المكتبة فيها ' + ar(lib.length) + ' كارت، والترتيب اللي تحت هو اللي بيتقدّم يوم بيوم: كارت واحد كل يوم، من الأول لآخر واحد وبعدين يرجع للأول. أي يوم ليه كارت مكتوب لوحده بيكسب على المكتبة.</div>'
+    + '<div class="eg"><h4>مكتبة الكروت · الترتيب</h4><div class="dllib">' + lib.map(dlCardHTML).join('') + '</div>'
+    + '<div class="sbbtns"><button class="btn pri" type="button" id="dlLibSave">' + (dlLibBusy ? 'بيتحفظ…' : 'حفظ المكتبة') + '</button>'
+    + '<button class="btn" type="button" id="dlAdd">+ كارت جديد</button></div></div>'
+    + '<div class="eg"><h4>كارت يوم معيّن</h4>'
     + '<label for="dlDate">التاريخ</label><input id="dlDate" type="date" value="' + esc(f.date) + '" dir="ltr">'
     + '<div class="dlchips">' + DL_TYPES.map(x => '<button type="button" class="dlchip' + (f.type === x ? ' on' : '') + '" data-dlt="' + x + '">' + x + '</button>').join('') + '</div>'
     + '<label for="dlTitle">العنوان</label><input id="dlTitle" value="' + esc(f.title) + '" placeholder="سطر قصير" autocomplete="off">'
     + '<label for="dlBody">النص</label><textarea id="dlBody" rows="4" placeholder="النص، وكل سطر لوحده">' + esc(f.body) + '</textarea>'
     + '<label for="dlSource">المصدر (اختياري)</label><input id="dlSource" value="' + esc(f.source) + '" placeholder="رواه البخاري ومسلم" autocomplete="off">'
-    + '<div class="sbbtns"><button class="btn pri" type="button" id="dlSave">' + (dlBusy ? 'بيتحفظ…' : 'حفظ الكارت') + '</button>'
+    + '<div class="sbbtns"><button class="btn pri" type="button" id="dlSave">' + (dlBusy ? 'بيتحفظ…' : 'حفظ كارت اليوم') + '</button>'
     + '<button class="btn" type="button" id="dlNew">كارت جديد</button></div></div>'
     + '<div class="eg"><h4>الأيام الجاية · ١٤ يوم</h4><div class="dllist">' + rows + '</div></div>';
 }
 function paintDaily() {
   const box = $('#adaily'); if (!box) return;
+  if (!Array.isArray(draft.cards) || !draft.cards.length) draft.cards = dlLib();
   box.innerHTML = dlHTML();
   const g = id => $('#' + id);
   const grab = () => { dlForm.title = g('dlTitle').value; dlForm.body = g('dlBody').value; dlForm.source = g('dlSource').value; };
@@ -1159,6 +1181,39 @@ function paintDaily() {
                  : { date: d, type: 'حديث', title: '', body: '', source: '' };
     paintDaily();
   });
+  /* المكتبة: تعديل في المكان، ترتيب، حذف، إضافة */
+  document.querySelectorAll('#adaily [data-f]').forEach(el => el.oninput = () => {
+    const i = +el.dataset.i, c = draft.cards[i]; if (!c) return;
+    if (el.dataset.f === 'b') c.b = el.value.split('\n').map(x => x.replace(/\s+$/, '')); else c[el.dataset.f] = el.value;
+  });
+  document.querySelectorAll('#adaily [data-lt]').forEach(b => b.onclick = () => { const c = draft.cards[+b.dataset.lt]; if (c) { c.t = b.dataset.v; paintDaily(); } });
+  document.querySelectorAll('#adaily [data-mv]').forEach(b => b.onclick = () => {
+    const i = +b.dataset.i, lib = draft.cards, j = b.dataset.mv === 'up' ? i - 1 : i + 1;
+    if (j < 0 || j >= lib.length) return;
+    const x = lib[i]; lib[i] = lib[j]; lib[j] = x; paintDaily();
+  });
+  document.querySelectorAll('#adaily [data-rm]').forEach(b => b.onclick = () => {
+    if (!confirm('تحذف الكارت ده من المكتبة؟')) return;
+    draft.cards.splice(+b.dataset.rm, 1); paintDaily();
+  });
+  g('dlAdd').onclick = () => { draft.cards.push({ t: 'معلومة', h: '', b: [''], s: '' }); paintDaily(); const l = document.querySelectorAll('#adaily .dlcard'); if (l.length) l[l.length - 1].scrollIntoView({ block: 'center' }); };
+  g('dlLibSave').onclick = dlLibSave;
+}
+async function dlLibSave() {
+  const lib = draft.cards || [];
+  draft.cards = lib.map(c => ({ t: c.t || 'معلومة', h: String(c.h || '').trim(), b: (c.b || []).map(x => String(x).trim()).filter(x => x !== ''), s: String(c.s || '').trim() }));
+  if (!draft.cards.length) return toast('المكتبة فاضية، ضيف كارت الأول');
+  dlLibBusy = true; paintDaily();
+  let r = null;
+  try { r = await fetch('/api/site', { method: 'POST', headers: { 'x-code': adminCode, 'Content-Type': 'application/json' }, body: JSON.stringify(draft) }); } catch (e) {}
+  dlLibBusy = false;
+  if (!r || !r.ok) { paintDaily(); return toast('مش قادر أحفظ'); }
+  const saved = await r.json().catch(() => null);
+  if (!saved) { paintDaily(); return toast('اتحفظ بس مفيش رد من السيرفر'); }
+  site = pickSite(saved); draft = JSON.parse(JSON.stringify(site));
+  const ok = Array.isArray(saved.cards) && saved.cards.length;
+  paintDaily();
+  toast(ok ? 'اتحفظت المكتبة ✅' : 'اتحفظ، بس السيرفر مش بيرجّع المكتبة — قولّي');
 }
 async function dlSave() {
   const f = dlForm;
@@ -1180,7 +1235,6 @@ async function dlSave() {
   paintDaily();
   toast(Array.isArray(saved.daily) ? 'اتحفظ ✅' : 'اتحفظ، بس السيرفر مش بيرجّع الكارت، اتأكد');
 }
-
 
 function editorModal() {
   const m = document.createElement('div'); m.className = 'modal'; m.id = 'admin';
