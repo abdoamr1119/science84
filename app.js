@@ -205,7 +205,7 @@ const SKINS = [
   { id: 'wine',     ar: 'نبيتي',         sw: ['#2a0d13', '#d4405f', '#ffe3e8'] },
   { id: 'midnight', ar: 'كحلي ملكي',     sw: ['#0c1a30', '#4d7fff', '#dbe6ff'] },
   { id: 'charcoal', ar: 'فحمي',          sw: ['#17181b', '#9aa4ad', '#e9eef1'] },
-  { id: 'grey',     ar: 'رصاصي',         sw: ['#2a2f33', '#b9c3c9', '#eef2f4'] },
+  { id: 'sky',      ar: 'سماوي',         sw: ['#e9f2fb', '#3aa0e0', '#0f2233'] },
   { id: 'rose',     ar: 'وردي',          sw: ['#33101e', '#ff7fb0', '#ffe4ef'] },
   { id: 'mint',     ar: 'نعناعي',        sw: ['#07231f', '#5fe3c0', '#dcfff6'] },
   { id: 'amber',    ar: 'عنبري',         sw: ['#2a1a06', '#ffb02e', '#ffeccd'] },
@@ -274,7 +274,7 @@ function claimCard() {
   return { ok: true, s: s, opened: opened };
 }
 
-const skinGet = () => { try { return localStorage.getItem(TKEY) || 'bahri'; } catch (e) { return 'bahri'; } };
+const skinGet = () => { try { const v = localStorage.getItem(TKEY) || 'bahri'; return v === 'grey' ? 'sky' : v; } catch (e) { return 'bahri'; } };
 function applySkin(id) {
   const root = document.documentElement;
   if (!id || id === 'bahri') root.removeAttribute('data-skin'); else root.setAttribute('data-skin', id);
@@ -379,7 +379,7 @@ function themesView() {
     + '<p class="thsub">كل ١٠ كروت بتفتح ثيم جديد</p><div class="thgrid">'
     + SKINS.map((s, i) => {
       const at = i * 10, locked = n < at, on = s.id === cur, king = s.id === 'king';
-      return '<button class="tht' + (on ? ' on' : '') + (locked ? ' lock' : '') + (king ? ' king' : '') + '" type="button" data-skin="' + s.id + '"' + (locked ? ' disabled' : '') + '>'
+      return '<button class="tht' + (on ? ' on' : '') + (locked ? ' lock' : '') + (king ? ' king' : '') + '" type="button" data-skin="' + s.id + '"' + (king ? '' : ' style="--tb:' + s.sw[0] + ';--ti:' + s.sw[2] + '"') + (locked ? ' disabled' : '') + '>'
         + (king ? '<span class="thcrown">' + GCROWN + '</span>' : '')
         + '<span class="thsw"><i style="background:' + s.sw[0] + '"></i><i style="background:' + s.sw[1] + '"></i><i style="background:' + s.sw[2] + '"></i></span>'
         + '<b>' + esc(s.ar) + '</b>'
