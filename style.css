@@ -614,7 +614,7 @@ body{padding-bottom:92px}
 /* ===== الثيمات ===== */
 html[data-skin="purple"]{--bg:#0b0614;--deep:#1b0f2e;--card:#221240;--line:#4a2f6b;--ink:#f3ecff;--mint:#a06bff;--gold:#ffd98a;--muted:#b6a8cf;--sci:#a06bff;color-scheme:dark;background:var(--bg)}
 html[data-skin="emerald"]{--bg:#f5fce8;--deep:#eaf6d2;--card:#ffffff;--line:#d3e6ad;--ink:#1e2a0a;--mint:#9ed11f;--gold:#ffc857;--muted:#6b7a4a;--sci:#9ed11f;color-scheme:light;background:var(--bg)}
-html[data-skin="wine"]{--bg:#150608;--deep:#2a0d13;--card:#331119;--line:#5d2130;--ink:#ffeef1;--mint:#d4405f;--gold:#ffd98a;--muted:#c9a3ab;--sci:#d4405f;color-scheme:dark;background:var(--bg)}
+html[data-skin="olive"]{--bg:#0f130a;--deep:#171d0e;--card:#1e2612;--line:#3a4620;--ink:#f2f0e2;--mint:#9fb43a;--gold:#ffd98a;--muted:#b0b394;--sci:#9fb43a;color-scheme:dark;background:var(--bg)}
 html[data-skin="midnight"]{--bg:#050b18;--deep:#0c1a30;--card:#102341;--line:#24406e;--ink:#e9f0ff;--mint:#4d7fff;--gold:#ffd98a;--muted:#a8b8d4;--sci:#4d7fff;color-scheme:dark;background:var(--bg)}
 html[data-skin="charcoal"]{--bg:#101113;--deep:#17181b;--card:#202226;--line:#33363b;--ink:#f1f4f6;--mint:#9aa4ad;--gold:#ffc857;--muted:#a9b1b7;--sci:#9aa4ad;color-scheme:dark;background:var(--bg)}
 html[data-skin="sky"]{--bg:#e9f2fb;--deep:#d9e8f7;--card:#ffffff;--line:#bfd6ea;--ink:#0f2233;--mint:#3aa0e0;--gold:#ffc857;--muted:#5b7d96;--sci:#3aa0e0;color-scheme:light;background:var(--bg)}
