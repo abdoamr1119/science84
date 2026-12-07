@@ -579,8 +579,8 @@ body{padding-bottom:92px}
 .tht.king{background:linear-gradient(160deg,#ffe3a8,#e8a92f 68%,#b8791a);border-color:#ffe6ad;grid-column:1/-1;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .tht.king .thsw{flex:0 0 150px;margin:0}
 .tht.king .thsw i{height:22px}
-.tht.king b{flex:1;min-width:120px}
-.tht.king small{margin-top:0}
+.tht.king b{flex:0 1 auto;min-width:0}
+.tht.king small{margin-top:0;margin-inline-start:10px;margin-inline-end:auto}
 .tht.king b{color:#241703;font-size:.98rem}
 .tht.king small{color:#4a3208;font-weight:800}
 .tht.king small b{color:#241703}
