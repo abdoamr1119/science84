@@ -209,7 +209,7 @@ const SKINS = [
   { id: 'rose',     ar: 'وردي',          sw: ['#33101e', '#ff7fb0', '#ffe4ef'] },
   { id: 'mint',     ar: 'موكا',          sw: ['#241610', '#c98a4b', '#f5e7d6'] },
   { id: 'amber',    ar: 'عنبري',         sw: ['#2a1a06', '#ffb02e', '#ffeccd'] },
-  { id: 'king',     ar: 'كينج الدفعة',   sw: ['#241703', '#7c4dff', '#fff3d4'] }
+  { id: 'king',     ar: 'كينج الدفعة',   sw: ['#241703', '#8f0f26', '#fff3d4'] }
 ];
 const AR_D = '٠١٢٣٤٥٦٧٨٩';
 const ar = n => String(n).replace(/[0-9]/g, d => AR_D[+d]);
