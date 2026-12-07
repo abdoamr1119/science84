@@ -619,7 +619,7 @@ html[data-skin="midnight"]{--bg:#050b18;--deep:#0c1a30;--card:#102341;--line:#24
 html[data-skin="charcoal"]{--bg:#101113;--deep:#17181b;--card:#202226;--line:#33363b;--ink:#f1f4f6;--mint:#9aa4ad;--gold:#ffc857;--muted:#a9b1b7;--sci:#9aa4ad;color-scheme:dark;background:var(--bg)}
 html[data-skin="sky"]{--bg:#e9f2fb;--deep:#d9e8f7;--card:#ffffff;--line:#bfd6ea;--ink:#0f2233;--mint:#3aa0e0;--gold:#ffc857;--muted:#5b7d96;--sci:#3aa0e0;color-scheme:light;background:var(--bg)}
 html[data-skin="rose"]{--bg:#1a0710;--deep:#33101e;--card:#3d1526;--line:#6b2440;--ink:#ffe9f2;--mint:#ff7fb0;--gold:#ffd98a;--muted:#d6a7bb;--sci:#ff7fb0;color-scheme:dark;background:var(--bg)}
-html[data-skin="mint"]{--bg:#1a100a;--deep:#241610;--card:#2f1e14;--line:#4d3325;--ink:#f5e7d6;--mint:#c98a4b;--gold:#ffc857;--muted:#c0a48c;--sci:#c98a4b;color-scheme:dark;background:var(--bg)}
+html[data-skin="mint"]{--bg:#f3ead9;--deep:#efe2cd;--card:#ffffff;--line:#e2d0b6;--ink:#2a1b0f;--mint:#6f4322;--gold:#c08a2e;--muted:#8a6f57;--sci:#6f4322;color-scheme:light;background:var(--bg)}
 html[data-skin="amber"]{--bg:#150e03;--deep:#2a1a06;--card:#35210a;--line:#6b4415;--ink:#fff4e0;--mint:#ffb02e;--gold:#ffd98a;--muted:#d8bb92;--sci:#ffb02e;color-scheme:dark;background:var(--bg)}
 html[data-skin="king"]{--bg:#171004;--deep:#2b1e07;--card:#f7e8bf;--line:#c9a353;--ink:#241703;--mint:#8f0f26;--gold:#ffc857;--muted:#8a6a26;--sci:#8f0f26;color-scheme:dark;background:#171004}
 html[data-skin] body{background:var(--bg);color:var(--ink)}
@@ -694,6 +694,56 @@ html[data-skin="sky"] footer .credit,html[data-skin="emerald"] footer .credit{co
 html[data-skin="sky"] .favlink,html[data-skin="emerald"] .favlink{background:#ffffff;border-color:var(--line);color:color-mix(in srgb,var(--ink) 78%,transparent)}
 html[data-skin="sky"] .favlink:hover,html[data-skin="emerald"] .favlink:hover{border-color:color-mix(in srgb,var(--mint) 60%,transparent)}
 html[data-skin="sky"] .favlink.has,html[data-skin="emerald"] .favlink.has{background:var(--gold);border-color:var(--gold);color:#4a3600}
+
+/* ===== موكا فاتح ===== */
+html[data-skin="mint"] body::before{opacity:.045}
+html[data-skin="mint"] body{background:var(--bg);color:var(--ink)}
+html[data-skin="mint"] body{background-image:radial-gradient(900px 380px at 50% -10%,#cfe6fb 0%,#e9f2fb 62%)}
+html[data-skin="mint"] body{background-image:radial-gradient(900px 380px at 50% -10%,#e9f8c6 0%,#f5fce8 62%)}
+html[data-skin="mint"] .top{background:#ffffffd9;border-bottom:1px solid var(--line);color:var(--ink)}
+html[data-skin="mint"] .brand{color:var(--ink)}
+html[data-skin="mint"] .brand small{color:color-mix(in srgb,var(--mint) 62%,#0a2b21)}
+html[data-skin="mint"] .search{background:#ffffff;color:var(--ink);border:1px solid var(--line)}
+html[data-skin="mint"] .search::placeholder{color:var(--muted)}
+html[data-skin="mint"] .search:focus{background:#fff}
+html[data-skin="mint"] .notibtn{background:#ffffff;border-color:var(--line);color:color-mix(in srgb,var(--ink) 76%,transparent)}
+html[data-skin="mint"] .notibtn:hover{background:#fff;border-color:color-mix(in srgb,var(--mint) 55%,transparent);color:var(--ink)}
+html[data-skin="mint"] .notibtn .nb{box-shadow:0 0 0 2px #fff}
+html[data-skin="mint"] .hero{background:linear-gradient(135deg,#d6ebff,#a9d4f5 68%,#8cc4ee);color:#0f2233;box-shadow:0 10px 26px #0f223314}
+html[data-skin="mint"] .hero{background:linear-gradient(135deg,#f1fad3,#d9f29a 68%,#c2e56f);color:#1e2a0a;box-shadow:0 10px 26px #1e2a0a14}
+html[data-skin="mint"] .hero h1{color:#0b2c45}
+html[data-skin="mint"] .hero h1{color:#22300a}
+html[data-skin="mint"] .hero p{color:#2b5570}
+html[data-skin="mint"] .hero p{color:#3d5410}
+html[data-skin="mint"] .crumb a{color:color-mix(in srgb,var(--mint) 55%,#0a2b21)}
+html[data-skin="mint"] .chip{background:#fff}
+html[data-skin="mint"] .chip.on{background:var(--mint);border-color:var(--mint);color:#04283c}
+html[data-skin="mint"] .semsw{background:#fff;border:1px solid var(--line)}
+html[data-skin="mint"] .semsw-seg{color:color-mix(in srgb,var(--ink) 72%,transparent)}
+html[data-skin="mint"] .semsw-seg.on{background:var(--mint);color:#04283c}
+html[data-skin="mint"] .btn{background:#fff}
+html[data-skin="mint"] .sec{box-shadow:0 8px 20px #0f223312}
+html[data-skin="mint"] .lk{background:#fff}
+html[data-skin="mint"] .gcard{background:linear-gradient(180deg,#f6fbff,#e6f3ff);border-color:var(--line)}
+html[data-skin="mint"] .gcard{background:linear-gradient(180deg,#fbfef2,#eff9d9);border-color:var(--line)}
+html[data-skin="mint"] .gcount{background:#0f22330a;border-color:var(--line)}
+html[data-skin="mint"] .gbar{background:#0f22331a}
+html[data-skin="mint"] .gsrc{color:color-mix(in srgb,var(--ink) 62%,transparent)}
+html[data-skin="mint"] footer .credit{color:var(--ink)}
+html[data-skin="mint"] .favlink{background:#ffffff;border-color:var(--line);color:color-mix(in srgb,var(--ink) 78%,transparent)}
+html[data-skin="mint"] .favlink:hover{border-color:color-mix(in srgb,var(--mint) 60%,transparent)}
+html[data-skin="mint"] .favlink.has{background:var(--gold);border-color:var(--gold);color:#4a3600}
+html[data-skin="mint"] body{background:var(--bg);color:var(--ink);background-image:radial-gradient(900px 380px at 50% -10%,#fbf3e4 0%,#f3ead9 62%)}
+html[data-skin="mint"] .hero{background:linear-gradient(135deg,#fbf4e6,#ecdcc0 68%,#dfcaa8);color:#2a1b0f;box-shadow:0 10px 26px #2a1b0f14}
+html[data-skin="mint"] .hero h1,html[data-skin="mint"] .hero b{color:#251708}
+html[data-skin="mint"] .hero p{color:#5b4530}
+html[data-skin="mint"] .gcard{background:linear-gradient(180deg,#fffaf1,#f5ebd9);border-color:var(--line)}
+html[data-skin="mint"] .sec{background:#fff;border:1px solid var(--line);box-shadow:0 8px 20px #2a1b0f12}
+html[data-skin="mint"] .lk{background:#fff}
+html[data-skin="mint"] .semsw{background:#fff;border:1px solid var(--line)}
+html[data-skin="mint"] .semsw-seg.on,html[data-skin="mint"] .chip.on,html[data-skin="mint"] .btn.pri{background:var(--mint);border-color:var(--mint);color:#fff8ee}
+html[data-skin="mint"] .dlchip.on{background:var(--mint);border-color:var(--mint);color:#fff8ee}
+html[data-skin="mint"] .brand small{color:#6f4322}
 #kingribbon{position:fixed;top:0;left:0;right:0;z-index:27;height:26px;display:flex;align-items:center;justify-content:center;gap:7px;
  background:linear-gradient(90deg,#7a5220,#e8c477 24%,#fff3d4 50%,#e8c477 76%,#7a5220);color:#2a1a06;
  font-family:Cairo,Tahoma,sans-serif;font-size:.72rem;font-weight:800;box-shadow:0 6px 18px #00000073}
