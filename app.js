@@ -201,13 +201,13 @@ const DAY0 = '2026-12-07';
 const SKINS = [
   { id: 'bahri',    ar: 'بحري',          sw: ['#0b3b4f', '#5fe3c0', '#e6f3f0'] },
   { id: 'purple',   ar: 'ليل بنفسجي',    sw: ['#1b0f2e', '#a06bff', '#f0e8ff'] },
-  { id: 'emerald',  ar: 'زمردي',         sw: ['#02100a', '#0fd47f', '#e4fff3'] },
+  { id: 'emerald',  ar: 'ليموني',        sw: ['#f5fce8', '#9ed11f', '#1e2a0a'] },
   { id: 'wine',     ar: 'نبيتي',         sw: ['#2a0d13', '#d4405f', '#ffe3e8'] },
   { id: 'midnight', ar: 'كحلي ملكي',     sw: ['#0c1a30', '#4d7fff', '#dbe6ff'] },
   { id: 'charcoal', ar: 'فحمي',          sw: ['#17181b', '#9aa4ad', '#e9eef1'] },
   { id: 'sky',      ar: 'سماوي',         sw: ['#e9f2fb', '#3aa0e0', '#0f2233'] },
   { id: 'rose',     ar: 'وردي',          sw: ['#33101e', '#ff7fb0', '#ffe4ef'] },
-  { id: 'mint',     ar: 'نعناعي',        sw: ['#eefaf5', '#12b886', '#0a2b21'] },
+  { id: 'mint',     ar: 'موكا',          sw: ['#241610', '#c98a4b', '#f5e7d6'] },
   { id: 'amber',    ar: 'عنبري',         sw: ['#2a1a06', '#ffb02e', '#ffeccd'] },
   { id: 'king',     ar: 'كينج الدفعة',   sw: ['#241703', '#7c4dff', '#fff3d4'] }
 ];
