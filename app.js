@@ -12,9 +12,12 @@ const ICO = {
 };
 const TYPES = { lecture: 'محاضرة', section: 'سكشن', exam: 'امتحان', summary: 'ملخص', other: 'أخرى' };
 const $ = s => document.querySelector(s), app = $('#app');
-let files = [], meta = { sections: [], needsCode: false, storage: 'local' }, filter = 'all', query = '';
-let site = { exams: [], announcements: [], links: [], subLinks: {} }, tick = null, draft = null, adminCode = '';
-const pickSite = s => ({ exams: (s && s.exams) || [], announcements: (s && s.announcements) || [], links: (s && s.links) || [], subLinks: (s && s.subLinks) || {} });
+let files = [], meta = { sections: [], sections2: [], needsCode: false, storage: 'local' }, filter = 'all', query = '';
+let site = { exams: [], announcements: [], links: [], subLinks: {}, subjects: { s1: {}, s2: {} }, hidden: { s1: {}, s2: {} }, renames: {} }, tick = null, draft = null, adminCode = '';
+const pickSite = s => ({
+  exams: (s && s.exams) || [], announcements: (s && s.announcements) || [], links: (s && s.links) || [], subLinks: (s && s.subLinks) || {},
+  subjects: (s && s.subjects) || { s1: {}, s2: {} }, hidden: (s && s.hidden) || { s1: {}, s2: {} }, renames: (s && s.renames) || {}
+});
 const FKEY = 'fav84';
 let favs = new Set();
 try { favs = new Set(JSON.parse(localStorage.getItem(FKEY) || '[]')) } catch (e) {}
@@ -53,8 +56,8 @@ function trackView() {
   if (h === lastView) return;
   lastView = h;
   hit('v');
-  const m = /^#\/s\/([^/?#]+)/.exec(h);
-  if (m && secById(m[1])) hit('s', m[1]);
+  const m = /^#\/(?:s|t2)\/([^/?#]+)/.exec(h);
+  if (m && (secById(m[1], 's1') || secById(m[1], 's2'))) hit('s', m[1]);
 }
 function syncFav() {
   const n = favs.size, a = $('#favLink'), c = $('#favN');
@@ -67,8 +70,11 @@ const size = b => b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, M
 const date = d => new Date(d).toLocaleDateString('ar-EG', { year: 'numeric', month: 'short', day: 'numeric' });
 const icon = k => `<svg viewBox="0 0 24 24">${(LOOK[k] || LOOK.chemistry).icon}</svg>`;
 const color = k => (LOOK[k] || LOOK.chemistry).c;
-const secById = id => meta.sections.find(s => s.id === id);
-const subName = (sec, sub) => { const s = secById(sec); const x = s && s.subs.find(v => v.id === sub); return x ? x.ar : sub; };
+const secList = sem => (sem === 's2' ? (meta.sections2 || []) : meta.sections);
+const secById = (id, sem) => secList(sem).find(s => s.id === id);
+const semOfSub = (sec, sub) => { const s = secById(sec, 's2'); return s && s.subs.some(v => v.id === sub) ? 's2' : 's1'; };
+const subName = (sec, sub) => { for (const sem of ['s1', 's2']) { const s = secById(sec, sem); const x = s && s.subs.find(v => v.id === sub); if (x) return x.ar; } return sub; };
+const subHref = (sec, sub) => (semOfSub(sec, sub) === 's2' ? '#/t2/' : '#/s/') + sec + '/' + sub;
 
 /* ===== الترمين: نفس الأقسام السبعة في الترمين، والمواد دلوقتي في الترم الأول بس ===== */
 const SEMS = [
@@ -91,7 +97,12 @@ async function load() {
   } catch { toast('مش قادر أحمّل الملفات'); }
   try {
     const s = await fetch('/api/site').then(r => r.json());
-    if (s && !Array.isArray(s)) site = pickSite(s);
+    if (s && !Array.isArray(s)) {
+      site = pickSite(s);
+      /* الأقسام جاهزة من السيرفر: الأصلي + اللي اتضاف من تاب المواد، لكل ترم */
+      if (Array.isArray(s.sections)) meta.sections = s.sections;
+      if (Array.isArray(s.sections2)) meta.sections2 = s.sections2;
+    }
   } catch {}
   render();
 }
@@ -114,11 +125,14 @@ function render() {
   if (parts[0] === 'notifs') return notifsView();
   if (query) return searchView();
   if (parts[0] === 't2') {                                  /* الترم الثاني */
-    if (parts[1] && secById(parts[1])) return sectionView(parts[1], 's2');
+    if (parts[1] && secById(parts[1], 's2')) {
+      if (parts[2]) return subjectView(parts[1], parts[2], 's2');
+      return sectionView(parts[1], 's2');
+    }
     return homeView('s2');
   }
   if (parts[0] === 's' && secById(parts[1])) {              /* الترم الأول (الروابط القديمة زي ما هي) */
-    if (parts[2]) return subjectView(parts[1], parts[2]);
+    if (parts[2]) return subjectView(parts[1], parts[2], 's1');
     return sectionView(parts[1], 's1');
   }
   homeView('s1');
@@ -174,9 +188,9 @@ function homeView(sem) {
       <path d="M27 86h42"/>
       <g class="bub"><circle cx="41" cy="70" r="3.4"/><circle cx="52" cy="62" r="2.6"/><circle cx="47" cy="78" r="2"/></g></svg></div><h1>أهلاً بدفعة 84</h1><p>كل المحاضرات والسكاشن والامتحانات في مكان واحد. اختار قسمك، وبعدين المادة.</p></div>
   ${semSwitch(sem)}
-  <div class="grid">${meta.sections.map(s => {
-    const n = two ? 0 : files.filter(f => f.section === s.id).length;
-    const m = two ? 0 : s.subs.length;
+  <div class="grid">${secList(sem).map(s => {
+    const n = files.filter(f => f.section === s.id && semOfSub(s.id, f.subject) === sem).length;
+    const m = s.subs.length;
     return `<a class="sec" href="${secHref(sem, s.id)}" style="--c:${color(s.id)}"><div class="ic">${icon(s.id)}</div><h2>${esc(s.ar)}</h2><div class="en">${esc(s.en || '')}</div><div class="n">${n} ملف · ${m} مادة</div></a>`;
   }).join('')}</div>
   ${datesBlock()}${annBlock()}${linksBlock()}
@@ -187,31 +201,31 @@ function homeView(sem) {
 
 function sectionView(id, sem) {
   sem = sem === 's2' ? 's2' : 's1';
-  const s = secById(id), c = color(id), two = sem === 's2';
+  const s = secById(id, sem), c = color(id);
   app.style.setProperty('--c', c);
   const crumb = `<div class="crumb"><a href="#/">الرئيسية</a> / <a href="${semRoot(sem)}">${semAr(sem)}</a> / ${esc(s.ar)}</div>`;
-  const head = `<div class="head" style="--c:${c}"><div class="ic">${icon(id)}</div><div><h1>${esc(s.ar)}</h1><div class="sm">${esc(s.en || '')} · ${two ? 0 : s.subs.length} مادة</div></div></div>`;
-  if (two) {
-    /* الترم التاني: الأقسام موجودة، ولسه مفيش مواد جواها */
+  const head = `<div class="head" style="--c:${c}"><div class="ic">${icon(id)}</div><div><h1>${esc(s.ar)}</h1><div class="sm">${esc(s.en || '')} · ${s.subs.length} مادة</div></div></div>`;
+  if (!s.subs.length) {
     app.innerHTML = crumb + head
-      + `<div class="emptybox"><div class="ebic">${FOLDER_ICO}</div><h2>لسه مفيش مواد في القسم ده</h2><p>${esc(s.ar)} في الترم التاني هيظهر هنا أول ما المواد تتنزل.</p><a class="btn" href="#/">ارجع للترم الأول</a></div>`;
+      + `<div class="emptybox"><div class="ebic">${FOLDER_ICO}</div><h2>لسه مفيش مواد في القسم ده</h2><p>${esc(s.ar)} في ${semAr(sem)} هيظهر هنا أول ما المواد تتنزل.</p><a class="btn" href="${semRoot(sem)}">ارجع لصفحة ${semAr(sem)}</a></div>`;
     bindCommon();
     return;
   }
   app.innerHTML = crumb + head
     + `<div class="grid subs">${s.subs.map(sub => {
     const n = files.filter(f => f.section === id && f.subject === sub.id).length;
-    return `<a class="sec sub" href="#/s/${id}/${sub.id}" style="--c:${c}"><h2>${esc(sub.ar)}</h2><div class="n">${n} ملف</div></a>`;
+    return `<a class="sec sub" href="${secHref(sem, id)}/${sub.id}" style="--c:${c}"><h2>${esc(sub.ar)}</h2><div class="n">${n} ملف</div></a>`;
   }).join('')}</div>`;
 }
 
-function subjectView(id, subId) {
-  const s = secById(id), sub = s.subs.find(x => x.id === subId);
-  if (!sub) return sectionView(id);
+function subjectView(id, subId, sem) {
+  sem = sem === 's2' ? 's2' : 's1';
+  const s = secById(id, sem), sub = s && s.subs.find(x => x.id === subId);
+  if (!sub) return sectionView(id, sem);
   const c = color(id), all = files.filter(f => f.section === id && f.subject === subId);
   const list = all.filter(f => filter === 'all' || f.type === filter);
   app.style.setProperty('--c', c);
-  app.innerHTML = `<div class="crumb"><a href="#/">الرئيسية</a> / <a href="#/s/${id}">${esc(s.ar)}</a> / ${esc(sub.ar)}</div>
+  app.innerHTML = `<div class="crumb"><a href="#/">الرئيسية</a> / <a href="${secHref(sem, id)}">${esc(s.ar)}</a> / ${esc(sub.ar)}</div>
   <div class="head" style="--c:${c}"><div class="ic">${icon(id)}</div><div><h1>${esc(sub.ar)}</h1><div class="sm">${esc(s.ar)} · ${all.length} ملف</div></div></div>
   ${subLinksBlock(id, subId)}
   <div class="drop" id="drop" style="--c:${c}"><b>ارفع ملف PDF</b><small>اسحب الملف هنا أو اضغط للاختيار · حتى 50 ميجا</small><input id="pick" type="file" accept="application/pdf" multiple hidden></div>
@@ -611,6 +625,170 @@ const LOCK_ICON = '<svg viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" he
 const XICON = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/></svg>';
 let statsRange = '7', statsCode = '', statsPrefetched = null;
 
+/* ===== تاب المواد: إضافة وتعديل وحذف مواد كل قسم في الترمين =====
+   كل عملية بتتحفظ لوحدها على طول، ومفيش زرار حفظ للنافذة. الكود بيتولد من الاسم
+   ويفضل قابل للتعديل، وبيبان في لينك المادة. */
+const PENCIL_ICO = '<svg viewBox="0 0 24 24"><path d="M4 20h4L18.6 9.4a2.6 2.6 0 0 0-3.7-3.7L4.3 16.3 4 20z"/><path d="M13.6 6.4 17.6 10.4"/></svg>';
+const TRASH_ICO = '<svg viewBox="0 0 24 24"><path d="M4 7h16M9.5 7V4.6h5V7M6.6 7l.8 12.1a1.9 1.9 0 0 0 1.9 1.8h5.4a1.9 1.9 0 0 0 1.9-1.8L17.4 7"/><path d="M10.4 11.2v6M13.6 11.2v6"/></svg>';
+let subSem = 's1', subSec = '', subRows = null, subTot = { subs: 0, files: 0 }, subForm = null, subBusy = false;
+
+/* حروف عربي → لاتيني عشان كود المادة يتولد من الاسم */
+const AR2LAT = { 'ا': 'a', 'أ': 'a', 'إ': 'a', 'آ': 'a', 'ب': 'b', 'ت': 't', 'ث': 'th', 'ج': 'j', 'ح': 'h', 'خ': 'kh', 'د': 'd', 'ذ': 'dh', 'ر': 'r', 'ز': 'z', 'س': 's', 'ش': 'sh', 'ص': 's', 'ض': 'd', 'ط': 't', 'ظ': 'z', 'ع': 'a', 'غ': 'gh', 'ف': 'f', 'ق': 'q', 'ك': 'k', 'ل': 'l', 'م': 'm', 'ن': 'n', 'ه': 'h', 'و': 'w', 'ي': 'y', 'ى': 'a', 'ة': 'a', 'ء': '', 'ئ': 'y', 'ؤ': 'w', '٠': '0', '١': '1', '٢': '2', '٣': '3', '٤': '4', '٥': '5', '٦': '6', '٧': '7', '٨': '8', '٩': '9' };
+function slugOf(name) {
+  let out = '';
+  for (const ch of String(name || '').toLowerCase()) {
+    if (/[a-z0-9]/.test(ch)) out += ch;
+    else if (AR2LAT[ch] !== undefined) out += AR2LAT[ch];
+    else out += '-';
+  }
+  return out.replace(/-+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+}
+function freeCode(base) {
+  const used = new Set((subRows || []).map(r => r.id));
+  if (subForm && subForm.mode === 'edit') used.delete(subForm.id);
+  const b = base || 'mada';
+  let code = b, i = 2;
+  while (used.has(code)) code = b.slice(0, 36) + '-' + i++;
+  return code;
+}
+function subRowHTML(r) {
+  const acts = r.hidden
+    ? `<button class="sbbtn sbrestore" type="button" data-sbrestore="${esc(r.id)}" title="استرجاع المادة">استرجاع</button>`
+    : `<button class="sbbtn" type="button" data-sbedit="${esc(r.id)}" title="تعديل المادة" aria-label="تعديل ${esc(r.ar)}">${PENCIL_ICO}</button>`
+      + `<button class="sbbtn sbdel" type="button" data-sbdel="${esc(r.id)}" title="حذف المادة" aria-label="حذف ${esc(r.ar)}">${TRASH_ICO}</button>`;
+  return `<div class="sbrow${r.hidden ? ' off' : ''}"><div class="sbinfo"><b>${esc(r.ar)}</b><small>${r.hidden ? 'متشالة من الموقع' : r.files + ' ملف'}</small></div><div class="sbacts">${acts}</div></div>`;
+}
+function subFormHTML() {
+  const f = subForm, edit = f.mode === 'edit', sec = secById(subSec, subSem);
+  const locked = edit && (f.base || f.files > 0);
+  return `<div class="sbform">
+    <h4>${edit ? 'تعديل المادة' : 'مادة جديدة'}</h4>
+    <label for="sbname">اسم المادة</label>
+    <input id="sbname" value="${esc(f.ar)}" autocomplete="off" placeholder="مثال: تشريح النبات">
+    <label for="sbcode">الكود</label>
+    <input id="sbcode" value="${esc(f.code)}" dir="ltr" autocomplete="off" spellcheck="false"${locked ? ' disabled' : ''}>
+    <p class="sbhint">${locked
+      ? (f.base ? 'دي مادة أصلية، كودها ثابت عشان اللينكات القديمة تفضل شغالة.' : 'المادة فيها ملفات، فكودها ثابت عشان ملفاتها ولينكاتها.')
+      : 'الكود ده اللي بيبان في لينك المادة، الحروف وحدها صغيرة وأرقام، من غير مسافات.'}</p>
+    <p class="sbwhere">${edit ? 'في' : 'هتتضاف في'}: <b>${semAr(subSem)} · ${esc(sec ? sec.ar : '')}</b></p>
+    <div class="sbbtns"><button class="btn pri" type="button" id="sbsave">${subBusy ? 'بيتحفظ…' : 'يحفظ'}</button><button class="btn" type="button" id="sbcancel">إلغاء</button></div>
+  </div>`;
+}
+function subsHTML() {
+  const secs = secList(subSem);
+  if (!subSec || !secs.some(s => s.id === subSec)) subSec = (secs[0] || {}).id;
+  if (!subRows) return '<div class="stload">بيتحمّل…</div>';
+  const rows = subRows;
+  const tail = subForm ? subFormHTML()
+    : (rows.length ? '' : `<div class="sbempty"><b>لسه مفيش مواد في القسم ده في ${semAr(subSem)}</b><span>أول ما تضيف مادة، هتبان هنا للطلبة على طول.</span></div>`)
+      + `<button class="btn add sbsadd" type="button" id="sbadd">+ مادة جديدة</button>`;
+  return `<div class="sbhead">
+      <div class="semsw" role="group" aria-label="اختار الترم">${[['s1', 'الترم الأول'], ['s2', 'الترم الثاني']].map(([id, t]) =>
+        `<button class="semsw-seg${subSem === id ? ' on' : ''}" type="button" data-subsem="${id}" aria-pressed="${subSem === id}">${t}</button>`).join('')}</div>
+      <select id="subsec" class="sbsec" aria-label="اختار القسم">${secs.map(s => `<option value="${s.id}"${s.id === subSec ? ' selected' : ''}>${esc(s.ar)}</option>`).join('')}</select>
+    </div>
+    <div class="sbsum">المواد <b>${subTot.subs} مادة · ${subTot.files} ملف</b></div>
+    <div class="sblist">${rows.map(subRowHTML).join('')}${tail}</div>`;
+}
+function focusName() {
+  const n = $('#sbname');
+  if (!n) return;
+  try { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } catch (e) {}
+}
+function paintSubs() {
+  const box = $('#asubs'); if (!box) return;
+  box.innerHTML = subsHTML();
+  if (!subRows) return;
+  document.querySelectorAll('#asubs [data-subsem]').forEach(b => b.onclick = () => {
+    if (subBusy) return;
+    subSem = b.dataset.subsem; subForm = null; subRows = null; paintSubs(); loadSubs();
+  });
+  const sel = $('#subsec');
+  if (sel) sel.onchange = () => { if (subBusy) return; subSec = sel.value; subForm = null; subRows = null; paintSubs(); loadSubs(); };
+  const add = $('#sbadd');
+  if (add) add.onclick = () => { subForm = { mode: 'add', ar: '', code: '', touched: false }; paintSubs(); focusName(); };
+  document.querySelectorAll('#asubs [data-sbedit]').forEach(b => b.onclick = () => {
+    const r = (subRows || []).find(x => x.id === b.dataset.sbedit); if (!r) return;
+    subForm = { mode: 'edit', id: r.id, ar: r.ar, code: r.id, base: r.base, files: r.files, touched: true };
+    paintSubs(); focusName();
+  });
+  document.querySelectorAll('#asubs [data-sbdel]').forEach(b => b.onclick = () => askDelSub(b.dataset.sbdel));
+  document.querySelectorAll('#asubs [data-sbrestore]').forEach(b => b.onclick = () => postSub({ op: 'restore', id: b.dataset.sbrestore }));
+  const name = $('#sbname'), code = $('#sbcode'), save = $('#sbsave'), cx = $('#sbcancel');
+  if (name) name.oninput = () => {
+    subForm.ar = name.value;
+    if (subForm.mode === 'add' && !subForm.touched) {
+      subForm.code = freeCode(slugOf(name.value));
+      if (code) code.value = subForm.code;
+    }
+  };
+  if (code) code.oninput = () => {
+    subForm.touched = true;
+    const v = code.value.toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-');
+    subForm.code = v;
+    if (code.value !== v) code.value = v;
+  };
+  if (cx) cx.onclick = () => { if (subBusy) return; subForm = null; paintSubs(); };
+  if (save) save.onclick = () => {
+    if (subBusy) return;
+    const nm = (subForm.ar || '').trim();
+    if (!nm) return toast('اكتب اسم المادة');
+    const cd = (subForm.code || '').trim();
+    if (!/^[a-z0-9][a-z0-9-]{1,39}$/.test(cd)) return toast('الكود لازم حروف إنجليزي صغيرة وأرقام وشرطات');
+    postSub({ op: subForm.mode === 'add' ? 'add' : 'edit', id: subForm.mode === 'edit' ? subForm.id : cd, ar: nm, newId: cd });
+  };
+}
+function askDelSub(id) {
+  const r = (subRows || []).find(x => x.id === id);
+  if (!r) return;
+  if (r.files > 0) return toast('المادة فيها ' + r.files + ' ملف. انقل الملفات أو امسحها الأول، وبعدها امسح المادة.');
+  if (!confirm('نمسح «' + r.ar + '»؟ المادة هتتشال من الموقع على طول.')) return;
+  postSub({ op: 'del', id: id });
+}
+async function loadSubs() {
+  const box = $('#asubs'); if (!box) return;
+  if (!subSec || !secList(subSem).some(s => s.id === subSec)) subSec = (secList(subSem)[0] || {}).id;
+  subRows = null; paintSubs();
+  let d = null;
+  try {
+    const r = await fetch('/api/subs?sem=' + subSem + '&section=' + encodeURIComponent(subSec), { headers: { 'x-code': adminCode }, cache: 'no-store' });
+    if (r.ok) d = await r.json();
+  } catch (e) {}
+  if (!box.isConnected) return;
+  if (!d) { subRows = []; subTot = { subs: 0, files: 0 }; box.innerHTML = '<div class="empty sm">مش قادر أجيب المواد دلوقتي. جرّب تاني.</div>'; return; }
+  subRows = d.rows || []; subTot = d.total || { subs: 0, files: 0 };
+  paintSubs();
+}
+async function postSub(body) {
+  if (subBusy) return;
+  subBusy = true;
+  const save = $('#sbsave'); if (save) { save.disabled = true; save.textContent = 'بيتحفظ…'; }
+  let r = null, d = null;
+  try {
+    r = await fetch('/api/subs', { method: 'POST', cache: 'no-store', headers: { 'x-code': adminCode, 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ sem: subSem, section: subSec }, body)) });
+    d = await r.json().catch(() => null);
+  } catch (e) {}
+  subBusy = false;
+  if (!r || !r.ok) {
+    if (save) { save.disabled = false; save.textContent = 'يحفظ'; }
+    toast((d && d.error) || 'مش قادر أحفظ دلوقتي');
+    return;
+  }
+  subRows = d.rows || []; subTot = d.total || { subs: 0, files: 0 };
+  subForm = null;
+  paintSubs();
+  toast((d.message || 'اتحفظ') + ' ✅');
+  /* الأقسام في الصفحة تتحدث من غير ما النافذة تقفل */
+  try {
+    const s2 = await fetch('/api/site', { cache: 'no-store' }).then(x => x.json());
+    if (s2 && !Array.isArray(s2)) {
+      site = pickSite(s2);
+      if (Array.isArray(s2.sections)) meta.sections = s2.sections;
+      if (Array.isArray(s2.sections2)) meta.sections2 = s2.sections2;
+    }
+  } catch (e) {}
+}
+
 function editorModal() {
   const m = document.createElement('div'); m.className = 'modal'; m.id = 'admin';
   m.innerHTML = `<div class="box wide">
@@ -618,17 +796,20 @@ function editorModal() {
     <div class="atitle"><h3>إدارة المحتوى</h3><p class="sm" id="asub">المواعيد والإعلانات والروابط</p></div>
     <div class="atabs" role="tablist">
       <button class="atab on" type="button" role="tab" aria-selected="true" data-atab="site">إعدادات الموقع</button>
+      <button class="atab" type="button" role="tab" aria-selected="false" data-atab="subs">المواد<span class="abadge">جديد</span></button>
       <button class="atab" type="button" role="tab" aria-selected="false" data-atab="stats">إحصائيات الزيارات</button>
     </div>
   </div>
   <div id="ed"></div>
+  <div id="asubs" hidden></div>
   <div id="astats" hidden></div>
-  <div class="row" id="arow"><button class="btn pri" id="sv">حفظ</button><button class="btn" id="cx">إغلاق</button></div></div>`;
+  <div class="row" id="arow"><span class="anote" id="anote" hidden>التغييرات بتتحفظ أول ما تأكد</span><button class="btn pri" id="sv">حفظ</button><button class="btn" id="cx">إغلاق</button></div></div>`;
   document.body.append(m);
   const draw = () => { $('#ed').innerHTML = editorHTML(); bindEd(draw); };
   edDraw = draw;
   draw();
-  $('#cx').onclick = () => m.remove();
+  /* الإغلاق بيحدّث الصفحة اللي ورا النافذة، فأي مادة اتضافت أو اتعدلت بتظهر على طول */
+  $('#cx').onclick = () => { m.remove(); load(); };
   $('#sv').onclick = saveSite;
   const paint = name => {
     document.querySelectorAll('#admin [data-atab]').forEach(b => {
@@ -636,7 +817,9 @@ function editorModal() {
       b.classList.toggle('on', on);
       b.setAttribute('aria-selected', String(on));
     });
-    $('#asub').textContent = name === 'site' ? 'المواعيد والإعلانات والروابط' : 'أرقام مجهولة: مفيش أسماء ولا عناوين';
+    $('#asub').textContent = name === 'site' ? 'المواعيد والإعلانات والروابط'
+      : name === 'subs' ? 'مواد كل قسم في الترم الأول والثاني'
+      : 'أرقام مجهولة: مفيش أسماء ولا عناوين';
   };
   const tab = name => {
     if (name === 'stats') {
@@ -645,12 +828,16 @@ function editorModal() {
         if (!ok) return;
         paint('stats');
         $('#ed').hidden = true; $('#sv').hidden = true; $('#astats').hidden = false;
+        $('#asubs').hidden = true; $('#anote').hidden = true; $('#arow').classList.remove('sbs');
         loadStats();
       });
       return;
     }
-    paint('site');
-    $('#astats').hidden = true; $('#ed').hidden = false; $('#sv').hidden = false;
+    const subs = name === 'subs';
+    paint(name);
+    $('#ed').hidden = subs; $('#sv').hidden = subs; $('#astats').hidden = true;
+    $('#asubs').hidden = !subs; $('#anote').hidden = !subs; $('#arow').classList.toggle('sbs', subs);
+    if (subs) loadSubs();
   };
   document.querySelectorAll('#admin [data-atab]').forEach(b => b.onclick = () => tab(b.dataset.atab));
 }
@@ -1014,7 +1201,7 @@ function notiItems() {
     out.push({
       id: 'f' + f.id, kind: 'file',
       title: 'ملف جديد في ' + subName(f.section, f.subject),
-      body: f.title, meta: nRel(t), ts: t, nav: '#/s/' + f.section + '/' + f.subject, pri: 1
+      body: f.title, meta: nRel(t), ts: t, nav: subHref(f.section, f.subject), pri: 1
     });
   });
   (site.announcements || []).forEach((a, i) => {
