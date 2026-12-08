@@ -764,3 +764,12 @@ html[data-skin="mint"] .brand small{color:#6f4322}
 
 /* زر الهدية مايغطّيش أي نافذة مفتوحة */
 body:has(#admin) .fab,body:has(.usheet) .fab,body:has(.sheetwrap.on) .fab,body:has(.notiwrap) .fab{display:none}
+
+/* ===== تاب الأقسام: شبكة الأيقونات واللون والمعاينة ===== */
+.sbico{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.sbico .sbbtn{width:100%;height:40px}
+.sbcols{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.sbprev{margin:10px 0 2px;padding:10px 12px;border:1px dashed var(--line);border-radius:14px;background:color-mix(in srgb,var(--deep) 4%,var(--card))}
+.sbprev .lbl{font-size:.72rem;font-weight:700;color:var(--muted);margin:0 0 8px}
+.sbprev .sec{pointer-events:none;margin:0}
+.sbprev .sec .ic{background:color-mix(in srgb,var(--c) 12%,var(--card));color:var(--c)}
