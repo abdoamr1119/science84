@@ -13,12 +13,13 @@ const ICO = {
 const TYPES = { lecture: 'محاضرة', section: 'سكشن', exam: 'امتحان', summary: 'ملخص', other: 'أخرى' };
 const $ = s => document.querySelector(s), app = $('#app');
 let files = [], meta = { sections: [], sections2: [], needsCode: false, storage: 'local' }, filter = 'all', query = '';
-let site = { exams: [], announcements: [], links: [], subLinks: {}, subjects: { s1: {}, s2: {} }, hidden: { s1: {}, s2: {} }, renames: {}, daily: [] }, tick = null, draft = null, adminCode = '';
+let site = { exams: [], announcements: [], links: [], subLinks: {}, subjects: { s1: {}, s2: {} }, hidden: { s1: {}, s2: {} }, renames: {}, daily: [], secs: { s1: [], s2: [] }, secmeta: {} }, tick = null, draft = null, adminCode = '';
 const pickSite = s => ({
   exams: (s && s.exams) || [], announcements: (s && s.announcements) || [], links: (s && s.links) || [], subLinks: (s && s.subLinks) || {},
   subjects: (s && s.subjects) || { s1: {}, s2: {} }, hidden: (s && s.hidden) || { s1: {}, s2: {} }, renames: (s && s.renames) || {},
   daily: (s && Array.isArray(s.daily)) ? s.daily : [],
-  cards: (s && Array.isArray(s.cards)) ? s.cards : []
+  cards: (s && Array.isArray(s.cards)) ? s.cards : [],
+  secs: (s && s.secs) || { s1: [], s2: [] }, secmeta: (s && s.secmeta) || {}
 });
 const FKEY = 'fav84';
 let favs = new Set();
@@ -72,6 +73,46 @@ const size = b => b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, M
 const date = d => new Date(d).toLocaleDateString('ar-EG', { year: 'numeric', month: 'short', day: 'numeric' });
 const icon = k => `<svg viewBox="0 0 24 24">${(LOOK[k] || LOOK.chemistry).icon}</svg>`;
 const color = k => (LOOK[k] || LOOK.chemistry).c;
+const ICO36 = {
+  flask:'<path d="M9 3h6M10 3v6l-5.5 9.5A2 2 0 0 0 6.2 21h11.6a2 2 0 0 0 1.7-2.5L14 9V3"/><path d="M7.5 15h9"/>',
+  atom:'<circle cx="12" cy="12" r="1.6"/><ellipse cx="12" cy="12" rx="9" ry="3.6"/><ellipse cx="12" cy="12" rx="9" ry="3.6" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="9" ry="3.6" transform="rotate(120 12 12)"/>',
+  dna:'<path d="M9 3c0 4 6 6 6 10s-6 6-6 8"/><path d="M15 3c0 4-6 6-6 10s6 6 6 8"/><path d="M9.4 8h5.2M8.4 12h7.2M9.4 16h5.2"/>',
+  microscope:'<path d="M9 21h11M4 21h2M11 5l4 4M8 9l5-5 3 3-5 5zM10 14a5 5 0 0 0 5 5"/>',
+  telescope:'<path d="M3 17l14-8 3 5-14 8z"/><path d="M11 14l-2 6M7 21h8"/>',
+  magnet:'<path d="M6 4v8a6 6 0 0 0 12 0V4"/><path d="M6 4h4v8M14 4h4v8"/>',
+  planet:'<circle cx="12" cy="12" r="7"/><path d="M4.5 14.5c4 2.5 10 3 15 1"/>',
+  beaker:'<path d="M6 4h12M8 4v12a4 4 0 0 0 8 0V4"/><path d="M8 12h8"/>',
+  testtube:'<path d="M10 3v14a2 2 0 0 0 4 0V3"/><path d="M8 3h8M11 10h2"/>',
+  pipette:'<path d="M14 3l7 7-8 8-7-7z"/><path d="M6 11l-3 3 7 7 3-3"/>',
+  scale:'<path d="M12 4v16M6 20h12M4 8h16"/><path d="M7 8l-3 6h6zM17 8l-3 6h6z"/>',
+  book:'<path d="M4 5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2z"/><path d="M8 3v18"/>',
+  openbook:'<path d="M12 6C10 4 7 4 4 4v14c3 0 6 0 8 2 2-2 5-2 8-2V4c-3 0-6 0-8 2z"/><path d="M12 6v16"/>',
+  notebook:'<path d="M6 3h13v18H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M9 3v18M13 8h3M13 12h3"/>',
+  bookmark:'<path d="M7 3h10v18l-5-4-5 4z"/>',
+  cap:'<path d="M2.6 9.2 12 4.6l9.4 4.6-9.4 4.6z"/><path d="M6.4 11.2v4.4c0 1.5 2.5 2.7 5.6 2.7s5.6-1.2 5.6-2.7v-4.4"/><path d="M21.4 9.6v4.6"/>',
+  library:'<path d="M4 20V8l4-2v14M10 20V6l4 2v12M16 20V9l4 2v9M3 20h18"/>',
+  heart:'<path d="M12 20s-7-4.4-7-9.3A4 4 0 0 1 12 8a4 4 0 0 1 7 2.7C19 15.6 12 20 12 20z"/>',
+  pulse:'<path d="M3 12h4l2-5 4 10 2-5h6"/>',
+  pill:'<path d="M10 4l10 10-6 6L4 10z"/><path d="M9 15l6-6"/>',
+  stetho:'<path d="M6 4v6a4 4 0 0 0 8 0V4M10 14v2a4 4 0 0 0 8 0v-2"/><circle cx="18" cy="9" r="2"/>',
+  palette:'<path d="M12 3a9 9 0 0 0 0 18c2 0 2-2 1-3s0-2 1-2h3a4 4 0 0 0 4-4c0-5-4-9-9-9z"/><path d="M8 10h.01M12 7h.01M16 10h.01"/>',
+  music:'<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>',
+  camera:'<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13.5" r="3.5"/>',
+  film:'<path d="M3 5h18v14H3zM7 5v14M17 5v14M3 9h4M3 15h4M17 9h4M17 15h4"/>',
+  brush:'<path d="M15 4l5 5-9 6-2-2z"/><path d="M9 13l-1 4-4 1 1-4z"/>',
+  globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
+  star:'<path d="M12 3l2.7 6 6.3.6-4.7 4.2 1.4 6.2L12 16.8 6.3 20l1.4-6.2L3 9.6 9.3 9z"/>',
+  chart:'<path d="M4 20h16M7 20v-6M12 20V10M17 20v-4"/>',
+  gear:'<circle cx="12" cy="12" r="3.4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5.6 5.6 7.7 7.7M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>',
+  bulb:'<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 1 4 10.5V16H8v-2.5A6 6 0 0 1 12 3z"/>',
+  building:'<path d="M4 21V6l6-3v18M14 21V9l6 3v9M3 21h18"/><path d="M7 9h1M7 13h1M7 17h1M17 13h1M17 17h1"/>',
+  rocket:'<path d="M12 3c3 2 5 6 5 10l-3 3H10l-3-3c0-4 2-8 5-10z"/><path d="M9 16l-3 5M15 16l3 5"/><circle cx="12" cy="10" r="1.6"/>',
+  layers:'<path d="M12 3l9 4.5-9 4.5-9-4.5z"/><path d="M3 12.5 12 17l9-4.5"/><path d="M3 16.5 12 21l9-4.5"/>',
+  pin:'<path d="M12 21s7-6 7-11a7 7 0 1 0-14 0c0 5 7 11 7 11z"/><circle cx="12" cy="9.5" r="2.5"/>',
+  calc:'<path d="M6 3h12v18H6z"/><path d="M9 7h6M9 11h1M12 11h1M15 11h1M9 15h1M12 15h1M15 15h1M9 18h6"/>'
+};
+const secIcon = s => { const k = s && s.icon ? s.icon : ''; return ICO36[k] ? '<svg viewBox="0 0 24 24">' + ICO36[k] + '</svg>' : icon(s && s.id); };
+const secColor = s => (s && s.color) ? s.color : color(s && s.id);
 const secList = sem => (sem === 's2' ? (meta.sections2 || []) : meta.sections);
 const secById = (id, sem) => secList(sem).find(s => s.id === id);
 const semOfSub = (sec, sub) => { const s = secById(sec, 's2'); return s && s.subs.some(v => v.id === sub) ? 's2' : 's1'; };
@@ -528,7 +569,7 @@ function homeView(sem) {
   <div class="grid">${secList(sem).map(s => {
     const n = files.filter(f => f.section === s.id && semOfSub(s.id, f.subject) === sem).length;
     const m = s.subs.length;
-    return `<a class="sec" href="${secHref(sem, s.id)}" style="--c:${color(s.id)}"><div class="ic">${icon(s.id)}</div><h2>${esc(s.ar)}</h2><div class="en">${esc(s.en || '')}</div><div class="n">${n} ملف · ${m} مادة</div></a>`;
+    return `<a class="sec" href="${secHref(sem, s.id)}" style="--c:${secColor(s)}"><div class="ic">${secIcon(s)}</div><h2>${esc(s.ar)}</h2><div class="en">${esc(s.en || '')}</div><div class="n">${n} ملف · ${m} مادة</div></a>`;
   }).join('')}</div>
   ${datesBlock()}${annBlock()}${linksBlock()}
   <div class="manage"><button class="btn" id="mg">${BLK_ICONS.gear} إدارة المحتوى</button><button class="btn" id="instBtn" hidden>${BLK_ICONS.install} تثبيت التطبيق</button></div>`;
@@ -538,10 +579,10 @@ function homeView(sem) {
 
 function sectionView(id, sem) {
   sem = sem === 's2' ? 's2' : 's1';
-  const s = secById(id, sem), c = color(id);
+  const s = secById(id, sem), c = secColor(s);
   app.style.setProperty('--c', c);
   const crumb = `<div class="crumb"><a href="#/">الرئيسية</a> / <a href="${semRoot(sem)}">${semAr(sem)}</a> / ${esc(s.ar)}</div>`;
-  const head = `<div class="head" style="--c:${c}"><div class="ic">${icon(id)}</div><div><h1>${esc(s.ar)}</h1><div class="sm">${esc(s.en || '')} · ${s.subs.length} مادة</div></div></div>`;
+  const head = `<div class="head" style="--c:${c}"><div class="ic">${secIcon(s)}</div><div><h1>${esc(s.ar)}</h1><div class="sm">${esc(s.en || '')} · ${s.subs.length} مادة</div></div></div>`;
   if (!s.subs.length) {
     app.innerHTML = crumb + head
       + `<div class="emptybox"><div class="ebic">${FOLDER_ICO}</div><h2>لسه مفيش مواد في القسم ده</h2><p>${esc(s.ar)} في ${semAr(sem)} هيظهر هنا أول ما المواد تتنزل.</p><a class="btn" href="#/">ارجع لصفحة الترم الأول</a></div>`;
@@ -559,11 +600,11 @@ function subjectView(id, subId, sem) {
   sem = sem === 's2' ? 's2' : 's1';
   const s = secById(id, sem), sub = s && s.subs.find(x => x.id === subId);
   if (!sub) return sectionView(id, sem);
-  const c = color(id), all = files.filter(f => f.section === id && f.subject === subId);
+  const c = secColor(s), all = files.filter(f => f.section === id && f.subject === subId);
   const list = all.filter(f => filter === 'all' || f.type === filter);
   app.style.setProperty('--c', c);
   app.innerHTML = `<div class="crumb"><a href="#/">الرئيسية</a> / <a href="${secHref(sem, id)}">${esc(s.ar)}</a> / ${esc(sub.ar)}</div>
-  <div class="head" style="--c:${c}"><div class="ic">${icon(id)}</div><div><h1>${esc(sub.ar)}</h1><div class="sm">${esc(s.ar)} · ${all.length} ملف</div></div></div>
+  <div class="head" style="--c:${c}"><div class="ic">${secIcon(s)}</div><div><h1>${esc(sub.ar)}</h1><div class="sm">${esc(s.ar)} · ${all.length} ملف</div></div></div>
   ${subLinksBlock(id, subId)}
   <div class="drop" id="drop" style="--c:${c}"><b>ارفع ملف PDF</b><small>اسحب الملف هنا أو اضغط للاختيار · حتى 50 ميجا</small><input id="pick" type="file" accept="application/pdf" multiple hidden></div>
   <div class="chips">${['all', ...Object.keys(TYPES)].map(t => `<button class="chip ${filter === t ? 'on' : ''}" data-f="${t}">${t === 'all' ? 'الكل' : TYPES[t]}</button>`).join('')}</div>
@@ -1249,12 +1290,14 @@ function editorModal() {
     <div class="atabs" role="tablist">
       <button class="atab on" type="button" role="tab" aria-selected="true" data-atab="site">إعدادات الموقع</button>
       <button class="atab" type="button" role="tab" aria-selected="false" data-atab="subs">المواد</button>
+      <button class="atab" type="button" role="tab" aria-selected="false" data-atab="sections">الأقسام</button>
       <button class="atab" type="button" role="tab" aria-selected="false" data-atab="stats">إحصائيات الزيارات</button>
       <button class="atab" type="button" role="tab" aria-selected="false" data-atab="daily">الكارت اليومي</button>
     </div>
   </div>
   <div id="ed"></div>
   <div id="asubs" hidden></div>
+  <div id="asecs" hidden></div>
   <div id="astats" hidden></div>
   <div id="adaily" hidden></div>
   <div class="row" id="arow"><span class="anote" id="anote" hidden>التغييرات بتتحفظ أول ما تأكد</span><button class="btn pri" id="sv">حفظ</button><button class="btn" id="cx">إغلاق</button></div></div>`;
@@ -1273,13 +1316,14 @@ function editorModal() {
     });
     $('#asub').textContent = name === 'site' ? 'المواعيد والإعلانات والروابط'
       : name === 'subs' ? 'مواد كل قسم في الترم الأول والثاني'
+      : name === 'sections' ? 'أقسام الموقع في الترم الأول والثاني'
       : name === 'daily' ? 'كارت النهاردة اللي بيظهر للطلبة'
       : 'أرقام مجهولة: مفيش أسماء ولا عناوين';
   };
   const tab = name => {
     if (name === 'daily') {
       paint('daily');
-      $('#ed').hidden = true; $('#sv').hidden = true; $('#astats').hidden = true; $('#asubs').hidden = true;
+      $('#ed').hidden = true; $('#sv').hidden = true; $('#astats').hidden = true; $('#asubs').hidden = true; $('#asecs').hidden = true;
       $('#adaily').hidden = false; $('#anote').hidden = false; $('#arow').classList.add('sbs');
       dlForm = null; paintDaily();
       return;
@@ -1288,15 +1332,17 @@ function editorModal() {
     if (name === 'stats') {
       paint('stats');
       $('#ed').hidden = true; $('#sv').hidden = true; $('#astats').hidden = false; $('#adaily').hidden = true;
-      $('#asubs').hidden = true; $('#anote').hidden = true; $('#arow').classList.remove('sbs');
+      $('#asubs').hidden = true; $('#asecs').hidden = true; $('#anote').hidden = true; $('#arow').classList.remove('sbs');
       loadStats();
       return;
     }
-    const subs = name === 'subs';
+    const subs = name === 'subs', secsTab = name === 'sections';
     paint(name);
-    $('#ed').hidden = subs; $('#sv').hidden = subs; $('#astats').hidden = true; $('#adaily').hidden = true;
-    $('#asubs').hidden = !subs; $('#anote').hidden = !subs; $('#arow').classList.toggle('sbs', subs);
+    $('#ed').hidden = subs || secsTab; $('#sv').hidden = subs || secsTab; $('#astats').hidden = true; $('#adaily').hidden = true;
+    $('#asubs').hidden = !subs; $('#asecs').hidden = !secsTab;
+    $('#anote').hidden = !(subs || secsTab); $('#arow').classList.toggle('sbs', subs || secsTab);
     if (subs) loadSubs();
+    if (secsTab) { secForm = null; secPick = false; paintSecs(); }
   };
   document.querySelectorAll('#admin [data-atab]').forEach(b => b.onclick = () => tab(b.dataset.atab));
 }
@@ -1808,3 +1854,155 @@ function notifsView() {
 applySkin(skinGet());
 mountGift();
 unlockSoon();
+
+/* ===== تاب الأقسام: إضافة قسم وتعديله وحذفه، بترم وأيقونة ولون =====
+   الأقسام الأصلية السبعة بتتعدّل (اسم/وصف/أيقونة/لون) ومش بتتمسح،
+   والأقسام المضافة بتتحفظ في المستند (secs) وبتتمسح بس لو ملهاش مواد ولا ملفات. */
+let secSem = 's1', secForm = null, secPick = false, secBusy = false;
+const SEC_COLORS = ['#1f9d6b', '#2f6fdb', '#b06a2c', '#8b5cf6', '#d9822b', '#0e8f9e', '#b8446a', '#0b3b4f'];
+const SEC_GROUPS = [
+  ['علوم', ['flask', 'atom', 'dna', 'microscope', 'telescope', 'magnet', 'planet']],
+  ['معمل', ['beaker', 'testtube', 'pipette', 'scale']],
+  ['كتب ودراسة', ['book', 'openbook', 'notebook', 'bookmark', 'cap', 'library']],
+  ['صحة', ['heart', 'pulse', 'pill', 'stetho']],
+  ['فنون', ['palette', 'music', 'camera', 'film', 'brush']],
+  ['عام', ['globe', 'star', 'chart', 'gear', 'bulb', 'building', 'rocket', 'layers', 'pin', 'calc']]
+];
+const SEC_KEYS = SEC_GROUPS.reduce((a, g) => a.concat(g[1]), []);
+const secFilesIn = (sem, id) => files.filter(f => f.section === id && semOfSub(id, f.subject) === sem).length;
+function secChip(k, on, px) {
+  return '<button class="sbbtn' + (on ? ' on' : '') + '" type="button" data-secicon="' + k + '" style="width:100%;height:40px;'
+    + (on ? 'border-color:var(--deep);background:color-mix(in srgb,var(--deep) 12%,var(--card));color:var(--deep)' : '') + '">'
+    + '<svg viewBox="0 0 24 24" style="width:' + (px || 19) + 'px;height:' + (px || 19) + 'px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;display:block">' + (ICO36[k] || '') + '</svg></button>';
+}
+function secCardHTML(o) {
+  const ic = ICO36[o.icon] ? '<svg viewBox="0 0 24 24">' + ICO36[o.icon] + '</svg>' : icon(o.id);
+  return '<a class="sec" href="#/" style="--c:' + (o.color || '#0b3b4f') + '"><div class="ic">' + ic + '</div><h2>' + esc(o.ar || 'اسم القسم') + '</h2><div class="en">' + esc(o.en || '') + '</div><div class="n">' + (o.n || '0 ملف · 0 مادة') + '</div></a>';
+}
+function secRowHTML(s) {
+  const n = secFilesIn(secSem, s.id), m = (s.subs || []).length;
+  const del = s.custom ? '<button class="sbbtn sbdel" type="button" data-secdel="' + esc(s.id) + '" title="حذف القسم">' + TRASH_ICO + '</button>' : '';
+  return '<div class="sbrow"><div class="sbinfo"><b>' + esc(s.ar) + '</b><small>' + n + ' ملف · ' + m + ' مادة' + (s.custom ? '' : ' · قسم أساسي') + '</small></div>'
+    + '<div class="sbacts"><button class="sbbtn" type="button" data-secedit="' + esc(s.id) + '" title="تعديل القسم">' + PENCIL_ICO + '</button>' + del + '</div></div>';
+}
+function secPickHTML() {
+  const f = secForm;
+  return '<div class="sbform"><h4>أيقونة القسم</h4>'
+    + '<p class="sbhint">' + SEC_KEYS.length + ' أيقونة في ٦ مجموعات — المختارة محددة بالإطار.</p>'
+    + SEC_GROUPS.map(g => '<div style="margin:0 0 8px"><div class="sbhint" style="margin:0 0 5px;font-weight:700">' + g[0] + ' · ' + g[1].length + '</div><div class="sbico">' + g[1].map(k => secChip(k, k === f.icon)).join('') + '</div></div>').join('')
+    + '<div class="sbbtns"><button class="btn pri" type="button" id="secpickok">تم</button><button class="btn" type="button" id="secpickcx">إلغاء</button></div></div>';
+}
+function secFormHTML() {
+  const f = secForm, edit = f.mode === 'edit', s = edit ? secById(f.id, secSem) : null;
+  const quick = [f.icon].concat(SEC_KEYS.filter(k => k !== f.icon)).slice(0, 6);
+  return '<div class="sbform"><h4>' + (edit ? 'تعديل القسم' : 'قسم جديد') + '</h4>'
+    + '<label for="sbnm">اسم القسم</label><input id="sbnm" value="' + esc(f.ar) + '" autocomplete="off" placeholder="مثال: قسم الجيولوجيا">'
+    + '<label for="sben">الاسم بالإنجليزي</label><input id="sben" value="' + esc(f.en) + '" dir="ltr" autocomplete="off" spellcheck="false" placeholder="Geology">'
+    + '<label for="sbds">وصف قصير</label><input id="sbds" value="' + esc(f.ds) + '" autocomplete="off" placeholder="سطر واحد يوصف القسم">'
+    + '<label>الترم</label><div class="semsw" role="group" aria-label="اختار الترم">'
+    + SEMS.map(x => '<button class="semsw-seg' + (secSem === x.id ? ' on' : '') + '" type="button" data-secsem="' + x.id + '">' + x.ar + '</button>').join('') + '</div>'
+    + '<p class="sbhint">القسم بيظهر في الترم اللي تختاره بس، مش في الاتنين.</p>'
+    + '<label>الأيقونة</label><div class="sbico">' + quick.map(k => secChip(k, k === f.icon)).join('') + '</div>'
+    + '<p class="sbhint"><button class="btn" type="button" id="secmore" style="padding:5px 10px;font-size:.78rem">كل الأيقونات · ' + SEC_KEYS.length + '</button></p>'
+    + '<label>اللون</label><div class="sbcols">' + SEC_COLORS.map(c => '<button type="button" data-seccolor="' + c + '" style="width:30px;height:30px;border-radius:10px;border:2px solid ' + (c === f.color ? 'var(--ink)' : 'transparent') + ';background:' + c + ';cursor:pointer"></button>').join('') + '</div>'
+    + '<div class="sbprev"><div class="lbl">كده هيبان في شبكة الأقسام:</div><div id="secprev">' + secCardHTML({ ar: f.ar, en: f.en, icon: f.icon, color: f.color, id: edit && s ? s.id : '' }) + '</div></div>'
+    + '<p class="sbwhere">' + (edit ? 'في' : 'هيتضاف في') + ': <b>شبكة الأقسام — ' + semAr(secSem) + '</b></p>'
+    + '<div class="sbbtns"><button class="btn pri" type="button" id="secsave">' + (secBusy ? 'بيتحفظ…' : 'يحفظ') + '</button><button class="btn" type="button" id="seccancel">إلغاء</button></div></div>';
+}
+function secsHTML() {
+  const list = secList(secSem) || [];
+  const tot = list.reduce((a, s) => ({ n: a.n + secFilesIn(secSem, s.id), m: a.m + (s.subs || []).length }), { n: 0, m: 0 });
+  const tail = secForm ? (secPick ? secPickHTML() : secFormHTML()) : '<button class="btn add sbsadd" type="button" id="secadd">+ قسم جديد</button>';
+  return '<div class="sbhead"><div class="semsw" role="group" aria-label="اختار الترم">'
+    + SEMS.map(x => '<button class="semsw-seg' + (secSem === x.id ? ' on' : '') + '" type="button" data-secsem="' + x.id + '">' + x.ar + '</button>').join('')
+    + '</div></div><div class="sbsum">الأقسام <b>' + list.length + ' أقسام · ' + tot.m + ' مادة · ' + tot.n + ' ملف</b></div>'
+    + '<div class="sblist">' + list.map(secRowHTML).join('') + tail + '</div>';
+}
+function paintSecs() {
+  const box = $('#asecs'); if (!box) return;
+  box.innerHTML = secsHTML();
+  box.querySelectorAll('[data-secsem]').forEach(b => b.onclick = () => {
+    if (secBusy) return;
+    const next = b.dataset.secsem;
+    if (next === secSem) return;
+    secSem = next;
+    if (secForm && secForm.mode === 'add') { paintSecs(); return; }
+    secForm = null; secPick = false; paintSecs();
+  });
+  const add = $('#secadd');
+  if (add) add.onclick = () => { secForm = { mode: 'add', ar: '', en: '', ds: '', icon: 'flask', color: SEC_COLORS[0] }; secPick = false; paintSecs(); const n = $('#sbnm'); if (n) n.focus(); };
+  box.querySelectorAll('[data-secedit]').forEach(b => b.onclick = () => {
+    const s = secById(b.dataset.secedit, secSem); if (!s) return;
+    secForm = { mode: 'edit', id: s.id, ar: s.ar, en: s.en || '', ds: s.ds || '', icon: s.icon || '', color: s.color || secColor(s) };
+    secPick = false; paintSecs();
+  });
+  box.querySelectorAll('[data-secdel]').forEach(b => b.onclick = () => delSec(b.dataset.secdel));
+  box.querySelectorAll('[data-secicon]').forEach(b => b.onclick = () => { if (!secForm) return; secForm.icon = b.dataset.secicon; paintSecs(); });
+  box.querySelectorAll('[data-seccolor]').forEach(b => b.onclick = () => { if (!secForm) return; secForm.color = b.dataset.seccolor; paintSecs(); });
+  const more = $('#secmore'); if (more) more.onclick = () => { secPick = true; paintSecs(); };
+  const pok = $('#secpickok'); if (pok) pok.onclick = () => { secPick = false; paintSecs(); };
+  const pcx = $('#secpickcx'); if (pcx) pcx.onclick = () => { secPick = false; paintSecs(); };
+  const nm = $('#sbnm'), en = $('#sben'), ds = $('#sbds');
+  if (nm) nm.oninput = () => { secForm.ar = nm.value; secRefresh(); };
+  if (en) en.oninput = () => { secForm.en = en.value; secRefresh(); };
+  if (ds) ds.oninput = () => { secForm.ds = ds.value; };
+  const save = $('#secsave'); if (save) save.onclick = saveSec;
+  const cx = $('#seccancel'); if (cx) cx.onclick = () => { secForm = null; secPick = false; paintSecs(); };
+}
+function secRefresh() {
+  const p = $('#secprev'); if (!p || !secForm) return;
+  p.innerHTML = secCardHTML({ ar: secForm.ar, en: secForm.en, icon: secForm.icon, color: secForm.color, id: secForm.id || '' });
+}
+function freeSecId(base) {
+  const used = new Set([].concat((secList('s1') || []).map(s => s.id), (secList('s2') || []).map(s => s.id)));
+  const b = (base || 'qism').slice(0, 32) || 'qism';
+  let id = b, i = 2;
+  while (used.has(id)) id = b + '-' + i++;
+  return id;
+}
+async function postSecs(mut, msg) {
+  if (secBusy) return;
+  secBusy = true; paintSecs();
+  const body = JSON.parse(JSON.stringify({ secs: site.secs || { s1: [], s2: [] }, secmeta: site.secmeta || {} }));
+  body.secs.s1 = body.secs.s1 || []; body.secs.s2 = body.secs.s2 || [];
+  mut(body);
+  let r = null, d = null;
+  try {
+    r = await fetch('/api/site', { method: 'POST', cache: 'no-store', headers: { 'x-code': adminCode, 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({}, site, body)) });
+    d = await r.json().catch(() => null);
+  } catch (e) {}
+  secBusy = false;
+  if (!r || !r.ok) { paintSecs(); return toast((d && d.error) || 'مش قادر أحفظ دلوقتي'); }
+  site = pickSite(d);
+  if (Array.isArray(d.sections)) meta.sections = d.sections;
+  if (Array.isArray(d.sections2)) meta.sections2 = d.sections2;
+  secForm = null; secPick = false; paintSecs(); toast(msg || 'اتحفظ ✅');
+}
+function saveSec() {
+  const f = secForm; if (!f) return;
+  const ar = String(f.ar || '').trim();
+  if (!ar) return toast('اكتب اسم القسم');
+  const en = String(f.en || '').trim(), ds = String(f.ds || '').trim();
+  const icon = f.icon || 'flask', color = f.color || SEC_COLORS[0];
+  if (f.mode === 'add') {
+    const id = freeSecId(slugOf(ar || en));
+    return postSecs(b => { b.secs[secSem].push({ id, ar, en, ds, icon, color }); }, 'اتضاف ✅');
+  }
+  const s = secById(f.id, secSem); if (!s) return;
+  return postSecs(b => {
+    if (s.custom) {
+      const row = b.secs[secSem].find(x => x.id === f.id) || b.secs.s1.find(x => x.id === f.id) || b.secs.s2.find(x => x.id === f.id);
+      if (row) { row.ar = ar; row.en = en; row.ds = ds; row.icon = icon; row.color = color; }
+    } else {
+      b.secmeta[f.id] = { ar, en, ds, icon, color };
+    }
+  }, 'اتعدل ✅');
+}
+function delSec(id) {
+  const s = secById(id, secSem); if (!s) return;
+  const n = secFilesIn(secSem, id), m = (s.subs || []).length;
+  if (m > 0 || n > 0) return toast('القسم فيه ' + m + ' مادة و' + n + ' ملف. انقلهم أو امسحهم الأول، وبعدها امسح القسم.');
+  if (!s.custom) return toast('ده قسم أساسي في الموقع، مينفعش يتمسح. تقدر تعدّل اسمه ولونه.');
+  if (!confirm('نمسح «' + s.ar + '» من ' + semAr(secSem) + '؟')) return;
+  return postSecs(b => { b.secs[secSem] = b.secs[secSem].filter(x => x.id !== id); }, 'اتشال ✅');
+      }
