@@ -111,9 +111,10 @@ const SUBJ_RE = /^[a-z0-9][a-z0-9-]{1,39}$/;
 const subjId = v => { const s = String(v == null ? '' : v).trim().toLowerCase(); return SUBJ_RE.test(s) ? s : ''; };
 const blankMap = () => ({ s1: {}, s2: {} });
 
-function cleanSubjects(src) {
+function cleanSubjects(src, secs) {
   const out = blankMap(), used = {};
   for (const s of SECTIONS) used[s.id] = new Set(s.subs.map(x => x.id));   /* كود الأصلية محجوز */
+  for (const sem of SEMS) for (const x of ((secs || {})[sem] || [])) used[x.id] = new Set();   /* الأقسام المضافة */
   const raw = src && typeof src === 'object' && src.subjects && typeof src.subjects === 'object' && !Array.isArray(src.subjects) ? src.subjects : {};
   for (const sem of SEMS) {
     const per = raw[sem] && typeof raw[sem] === 'object' && !Array.isArray(raw[sem]) ? raw[sem] : {};
@@ -157,11 +158,52 @@ function cleanHidden(src) {
   return out;
 }
 /* الأقسام الفعلية للترم: الأصلي (الترم الأول بس) + اللي اتضاف، ناقص اللي اتشال، مع الأسماء المعدلة */
+
+/* ===== أقسام مضافة من تاب الأقسام =====
+   الأقسام الأصلية ثابتة في SECTIONS، والمضافة بتتحفظ في المستند: secs = {s1:[],s2:[]}
+   و secmeta تعديلات على أي قسم (أصلي أو مضاف): الاسم والوصف والأيقونة واللون. */
+const SEC_ICONS = ['flask','atom','dna','microscope','telescope','magnet','planet','beaker','testtube','pipette','scale','book','openbook','notebook','bookmark','cap','library','heart','pulse','pill','stetho','palette','music','camera','film','brush','globe','star','chart','gear','bulb','building','rocket','layers','pin','calc'];
+const secCode = v => { const x = String(v == null ? '' : v).trim().toLowerCase(); return /^[a-z0-9][a-z0-9-]{1,39}$/.test(x) ? x : ''; };
+const cleanColor = v => { const x = String(v == null ? '' : v).trim(); return /^#[0-9a-f]{6}$/i.test(x) ? x.toLowerCase() : ''; };
+function cleanSecs(src) {
+  const out = { s1: [], s2: [] };
+  const raw = src && typeof src === 'object' && src.secs && typeof src.secs === 'object' && !Array.isArray(src.secs) ? src.secs : {};
+  const used = new Set(SECTIONS.map(x => x.id));
+  for (const sem of SEMS) {
+    for (const x of (Array.isArray(raw[sem]) ? raw[sem].slice(0, 40) : [])) {
+      if (!x || typeof x !== 'object') continue;
+      const id = secCode(x.id), ar = cleanText(x.ar, 80), en = cleanText(x.en, 80);
+      if (!id || !ar || used.has(id)) continue;
+      used.add(id);
+      out[sem].push({ id, ar, en, ds: cleanText(x.ds, 160), icon: SEC_ICONS.indexOf(String(x.icon || '')) >= 0 ? String(x.icon) : 'flask', color: cleanColor(x.color) || '#0b3b4f' });
+    }
+  }
+  return out;
+}
+function cleanSecmeta(src, secs) {
+  const out = {};
+  const raw = src && typeof src === 'object' && src.secmeta && typeof src.secmeta === 'object' && !Array.isArray(src.secmeta) ? src.secmeta : {};
+  const ok = new Set(SECTIONS.map(x => x.id));
+  for (const sem of SEMS) for (const x of ((secs || {})[sem] || [])) ok.add(x.id);
+  for (const k of Object.keys(raw).slice(0, 80)) {
+    const id = secCode(k);
+    if (!id || !ok.has(id) || !raw[k] || typeof raw[k] !== 'object') continue;
+    const m = {}, ar = cleanText(raw[k].ar, 80), en = cleanText(raw[k].en, 80), ds = cleanText(raw[k].ds, 160);
+    if (ar) m.ar = ar;
+    if (raw[k].en !== undefined) m.en = en;
+    if (ds) m.ds = ds;
+    if (SEC_ICONS.indexOf(String(raw[k].icon || '')) >= 0) m.icon = String(raw[k].icon);
+    if (cleanColor(raw[k].color)) m.color = cleanColor(raw[k].color);
+    if (Object.keys(m).length) out[id] = m;
+  }
+  return out;
+}
 function sectionsOf(data, sem) {
   const extra = (data && data.subjects && data.subjects[sem]) || {};
   const hid = (data && data.hidden && data.hidden[sem]) || {};
   const ren = (data && data.renames) || {};
-  return SECTIONS.map(s => {
+  const meta = (data && data.secmeta) || {};
+  const list = SECTIONS.map(s => {
     const subs = [];
     if (sem !== 's2') {
       for (const x of s.subs) {
@@ -171,6 +213,22 @@ function sectionsOf(data, sem) {
     }
     for (const x of (extra[s.id] || [])) subs.push({ id: x.id, ar: x.ar });
     return { id: s.id, ar: s.ar, en: s.en, subs };
+  });
+  /* الأقسام اللي اتضافت من اللوحة، وموادها من نفس خريطة المواد */
+  for (const x of (((data && data.secs) || {})[sem] || [])) {
+    const subs = (extra[x.id] || []).map(v => ({ id: v.id, ar: v.ar }));
+    list.push({ id: x.id, ar: x.ar, en: x.en || '', ds: x.ds || '', icon: x.icon || '', color: x.color || '', custom: 1, subs });
+  }
+  return list.map(s => {
+    const m = meta[s.id];
+    if (!m) return s;
+    const o = Object.assign({}, s);
+    if (m.ar) o.ar = m.ar;
+    if (m.en !== undefined) o.en = m.en;
+    if (m.ds) o.ds = m.ds;
+    if (m.icon) o.icon = m.icon;
+    if (m.color) o.color = m.color;
+    return o;
   });
 }
 /* كل مواد القسم في الترمين (المادة بتتحمل بقسم وكود بس) */
@@ -183,6 +241,8 @@ function subsIn(section, data) {
   return out;
 }
 const withSections = d => Object.assign({}, d, { sections: sectionsOf(d, 's1'), sections2: sectionsOf(d, 's2') });
+/* القسم موجود في أي ترم (أصلي أو مضاف) */
+const findSec = (id, data) => { for (const sem of SEMS) { const s = sectionsOf(data, sem).find(x => x.id === id); if (s) return s; } return null; };
 /* صفوف تاب المواد: كل مادة في القسم والترم، وعدد ملفاتها، والمتشالة كمان */
 function subsView(data, sem, section, list) {
   const sec = sectionsOf(data, sem).find(x => x.id === section) || { subs: [] };
@@ -212,10 +272,9 @@ const json = (res, code, obj) => { res.writeHead(code, { 'Content-Type': 'applic
 const authed = req => !CODE || req.headers['x-code'] === CODE;
 
 function validTarget(section, subject, data) {
-  const s = SECTIONS.find(x => x.id === section);
-  if (!s) return null;
+  if (!findSec(section, data)) return null;
   const hit = subsIn(section, data).find(x => x.id === subject);
-  return hit ? { section: s.id, subject: hit.id, sem: hit.sem } : null;
+  return hit ? { section, subject: hit.id, sem: hit.sem } : null;
 }
 const siteOr = async () => { try { return await readSite(); } catch (e) { return cleanSite(null); } };
 
@@ -229,9 +288,10 @@ const cleanUrl = v => { const u = String(v || '').trim().slice(0, 400); return /
 function cleanSite(input) {
   const src = input && typeof input === 'object' ? input : {};
   const arr = v => (Array.isArray(v) ? v.slice(0, 80) : []);
-  const subjects = cleanSubjects(src), renames = cleanRenames(src), hidden = cleanHidden(src);
+  const secs = cleanSecs(src);
+  const subjects = cleanSubjects(src, secs), renames = cleanRenames(src), hidden = cleanHidden(src);
   const self = { subjects, renames, hidden };
-  const out = { exams: [], announcements: [], links: [], subLinks: {}, subjects, renames, hidden };
+  const out = { exams: [], announcements: [], links: [], subLinks: {}, subjects, renames, hidden, secs, secmeta: cleanSecmeta(src, secs) };
   for (const x of arr(src.exams)) {
     if (!x || typeof x !== 'object') continue;
     const title = cleanText(x.title, 120), at = cleanText(x.at, 30);
@@ -769,7 +829,7 @@ async function handle(req, res) {
     let prev = null;
     try { prev = await readSite(); } catch (e) {}
     if (prev && body && typeof body === 'object' && !Array.isArray(body)) {
-      for (const k of ['subjects', 'renames', 'hidden']) if (body[k] === undefined) body[k] = prev[k];
+      for (const k of ['subjects', 'renames', 'hidden', 'secs', 'secmeta', 'cards', 'daily']) if (body[k] === undefined) body[k] = prev[k];
     }
     const data = cleanSite(body);
     try { await writeSite(data); } catch (e) { console.error(e); return json(res, 502, { error: 'مش قادر أحفظ دلوقتي' }); }
@@ -804,10 +864,10 @@ async function handle(req, res) {
     if (!authed(req)) return json(res, 401, { error: 'كود الرفع غلط' });
     const sem = url.searchParams.get('sem') === 's2' ? 's2' : 's1';
     const section = String(url.searchParams.get('section') || '');
-    const sec = SECTIONS.find(s => s.id === section);
-    if (!sec) return json(res, 400, { error: 'القسم غلط' });
     let data = null, list = [];
     try { data = await readSite(); } catch (e) { return json(res, 502, { error: 'مش قادر أقرا المحتوى دلوقتي' }); }
+    const sec = findSec(section, data);
+    if (!sec) return json(res, 400, { error: 'القسم غلط' });
     try { list = await listFiles(); } catch (e) { list = []; }
     return json(res, 200, subsView(data, sem, section, list));
   }
@@ -821,10 +881,10 @@ async function handle(req, res) {
     const op = String((body && body.op) || '');
     const sem = body && body.sem === 's2' ? 's2' : 's1';
     const section = String((body && body.section) || '');
-    const sec = SECTIONS.find(s => s.id === section);
-    if (!sec) return json(res, 400, { error: 'القسم غلط' });
     let data = null, list = [];
     try { data = await readSite(); } catch (e) { return json(res, 502, { error: 'مش قادر أقرا المحتوى دلوقتي' }); }
+    const sec = findSec(section, data);
+    if (!sec) return json(res, 400, { error: 'القسم غلط' });
     try { list = await listFiles(); } catch (e) { return json(res, 502, { error: 'مش قادر أتأكد من ملفات المادة دلوقتي' }); }
     const id = subjId(body && body.id);
     const ar = cleanText(body && body.ar, 80);
@@ -836,7 +896,7 @@ async function handle(req, res) {
     const mine = subs[sem][section] || (subs[sem][section] = []);
     const hid = hidden[sem][section] || (hidden[sem][section] = []);
     const isBase = sec.subs.some(x => x.id === id);
-    const next = { subjects: subs, renames, hidden, exams: data.exams, announcements: data.announcements, links: data.links, subLinks: data.subLinks };
+    const next = { subjects: subs, renames, hidden, exams: data.exams, announcements: data.announcements, links: data.links, subLinks: data.subLinks, cards: data.cards, daily: data.daily, secs: data.secs, secmeta: data.secmeta };
     let okMsg = '';
 
     if (op === 'add') {
