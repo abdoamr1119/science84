@@ -74,23 +74,48 @@ const date = d => new Date(d).toLocaleDateString('ar-EG', { year: 'numeric', mon
 const icon = k => `<svg viewBox="0 0 24 24">${(LOOK[k] || LOOK.chemistry).icon}</svg>`;
 const color = k => (LOOK[k] || LOOK.chemistry).c;
 const ICO36 = {
+  /* ===== أيقونات أقسام كلية العلوم (المجموعة الجديدة) ===== */
   flask:'<path d="M9 3h6M10 3v6l-5.5 9.5A2 2 0 0 0 6.2 21h11.6a2 2 0 0 0 1.7-2.5L14 9V3"/><path d="M7.5 15h9"/>',
-  atom:'<circle cx="12" cy="12" r="1.6"/><ellipse cx="12" cy="12" rx="9" ry="3.6"/><ellipse cx="12" cy="12" rx="9" ry="3.6" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="9" ry="3.6" transform="rotate(120 12 12)"/>',
-  dna:'<path d="M9 3c0 4 6 6 6 10s-6 6-6 8"/><path d="M15 3c0 4-6 6-6 10s6 6 6 8"/><path d="M9.4 8h5.2M8.4 12h7.2M9.4 16h5.2"/>',
-  microscope:'<path d="M9 21h11M4 21h2M11 5l4 4M8 9l5-5 3 3-5 5zM10 14a5 5 0 0 0 5 5"/>',
-  telescope:'<path d="M3 17l14-8 3 5-14 8z"/><path d="M11 14l-2 6M7 21h8"/>',
-  magnet:'<path d="M6 4v8a6 6 0 0 0 12 0V4"/><path d="M6 4h4v8M14 4h4v8"/>',
-  planet:'<circle cx="12" cy="12" r="7"/><path d="M4.5 14.5c4 2.5 10 3 15 1"/>',
+  molecule:'<path d="M12 3.1 19.8 7.6v8.8L12 20.9 4.2 16.4V7.6z"/><path d="M12 8.3l3.6 2.1v4.2L12 16.7l-3.6-2.1v-4.2z"/>',
   beaker:'<path d="M6 4h12M8 4v12a4 4 0 0 0 8 0V4"/><path d="M8 12h8"/>',
   testtube:'<path d="M10 3v14a2 2 0 0 0 4 0V3"/><path d="M8 3h8M11 10h2"/>',
+  balance:'<path d="M12 4v15.6M6.6 19.6h10.8"/><path d="M4 8.2h16"/><path d="M7.4 8.2 4.4 14.4h6zM16.6 8.2l-3 6.2h6z"/>',
+  microbe:'<circle cx="8.4" cy="8.6" r="2.9"/><circle cx="16" cy="15.4" r="2.3"/><path d="M6.3 10.7 3.6 13.4M10.6 6.6l1.9-2.1M14.2 13.6l-2.4-2.4"/>',
+  dna:'<path d="M9 3c0 4 6 6 6 10s-6 6-6 8"/><path d="M15 3c0 4-6 6-6 10s6 6 6 8"/><path d="M9.4 8h5.2M8.4 12h7.2M9.4 16h5.2"/>',
+  cell:'<circle cx="12" cy="12" r="8.4"/><circle cx="9.8" cy="10.2" r="2.2"/><circle cx="9.8" cy="10.2" r=".45"/><ellipse cx="15.1" cy="15.2" rx="2" ry="1" transform="rotate(-30 15.1 15.2)"/><ellipse cx="15.4" cy="8.7" rx="1.6" ry=".85" transform="rotate(40 15.4 8.7)"/>',
+  plant:'<path d="M4.2 19.8C3.4 11.6 9.4 5.2 20 4.2c1 10.6-5.4 16.6-13.6 15.8z"/><path d="M4.2 19.8C7.4 14.6 11.4 10.6 16.4 7.6"/>',
+  animal:'<circle cx="6.9" cy="8.6" r="1.5"/><circle cx="10.5" cy="6.3" r="1.5"/><circle cx="14.6" cy="6.5" r="1.5"/><circle cx="17.8" cy="9.2" r="1.5"/><path d="M12.3 10.4c2.8 0 5.1 2.2 5.1 4.7 0 2-1.6 3.4-3.5 3.4-1 0-1.4-.4-2.1-.4s-1.1.4-2.1.4c-1.9 0-3.5-1.4-3.5-3.4 0-2.5 2.3-4.7 5.1-4.7z"/>',
+  insect:'<ellipse cx="12" cy="13.6" rx="4.4" ry="6.2"/><path d="M12 7.4v12.4M7.6 13.6h8.8"/><circle cx="12" cy="4.9" r="1.9"/><path d="M10.4 3.4 8.6 1.8M13.6 3.4l1.8-1.6M7.6 10.4 4.8 8.6M16.4 10.4l2.8-1.8"/>',
+  fish:'<path d="M7.4 12c0-2.9 3-5.2 6.6-5.2 3.3 0 5.9 1.7 6.6 5.2-.7 3.5-3.3 5.2-6.6 5.2-3.6 0-6.6-2.3-6.6-5.2z"/><path d="M7.4 12 3.2 9v6z"/><circle cx="16.8" cy="10.8" r=".9"/>',
+  atom:'<circle cx="12" cy="12" r="1.6"/><ellipse cx="12" cy="12" rx="9" ry="3.6"/><ellipse cx="12" cy="12" rx="9" ry="3.6" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="9" ry="3.6" transform="rotate(120 12 12)"/>',
+  magnet:'<path d="M6 4v8a6 6 0 0 0 12 0V4"/><path d="M6 4h4v8M14 4h4v8"/>',
+  wave:'<path d="M2.6 12c1.6-4.6 4.4-4.6 6 0s4.4 4.6 6 0 4.4-4.6 6 0"/>',
+  radiation:'<circle cx="12" cy="12" r="1.5"/><path d="M10.57 9.71 7.65 5.05A8.2 8.2 0 0 1 16.35 5.05L13.43 9.71A2.7 2.7 0 0 0 10.57 9.71Z"/><path d="M14.7 11.91 20.2 11.71A8.2 8.2 0 0 1 15.85 19.24L13.27 14.38A2.7 2.7 0 0 0 14.7 11.91Z"/><path d="M10.73 14.38 8.15 19.24A8.2 8.2 0 0 1 3.8 11.71L9.3 11.91A2.7 2.7 0 0 0 10.73 14.38Z"/>',
+  strata:'<path d="M3 17.4c3-2.6 5.4-2.6 8.4 0s5.6 2.4 8.4 0"/><path d="M3 12.2c3-2.6 5.4-2.6 8.4 0s5.6 2.4 8.4 0"/><path d="M3 7c3-2.6 5.4-2.6 8.4 0s5.6 2.4 8.4 0"/>',
+  crystal:'<path d="M12 2.6 18.4 8v8L12 21.4 5.6 16V8z"/><path d="M12 2.6v18.8M5.6 8l6.4 3.4L18.4 8"/>',
+  fossil:'<path d="M12 12a2 2 0 0 1 4 0 4 4 0 0 1-4 4 6 6 0 0 1-6-6 8 8 0 0 1 8-8 9.6 9.6 0 0 1 9.6 9.6"/>',
+  volcano:'<path d="M3 20.4 9.4 8.6h5.2L21 20.4z"/><path d="M9.4 8.6c0-1.4 1.2-2.2 2.6-2.2s2.6.8 2.6 2.2"/><path d="M11 5.2c-.6-1 .2-2 1.4-2M14 4.6c.8-.8.6-1.8-.2-2.4"/>',
+  globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
+  drop:'<path d="M12 3.2s6 6.6 6 10.4a6 6 0 0 1-12 0C6 9.8 12 3.2 12 3.2z"/>',
+  sigma:'<path d="M17.6 4.4H6.8l5.4 7.6-5.4 7.6h10.8"/>',
+  curve:'<path d="M3.4 20.6h17M3.4 20.6V3.4"/><path d="M4.6 17.4c2.8 0 4-5.4 6.8-8s4.4-2.6 8-2.6"/>',
+  chart:'<path d="M4 20h16"/><rect x="6.4" y="12" width="3.2" height="6" rx="1"/><rect x="11.2" y="8" width="3.2" height="10" rx="1"/><rect x="16" y="14" width="3.2" height="4" rx="1"/>',
+  code:'<path d="M8.4 8.4 4.6 12l3.8 3.6M15.6 8.4 19.4 12l-3.8 3.6M13.4 5.4l-2.8 13.2"/>',
+  chip:'<rect x="7" y="7" width="10" height="10" rx="2"/><path d="M10 3.4V7M14 3.4V7M10 17v3.6M14 17v3.6M3.4 10H7M3.4 14H7M17 10h3.6M17 14h3.6"/>',
+  book:'<path d="M4 5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2z"/><path d="M8 3v18"/>',
+  cap:'<path d="M2.6 9.2 12 4.6l9.4 4.6-9.4 4.6z"/><path d="M6.4 11.2v4.4c0 1.5 2.5 2.7 5.6 2.7s5.6-1.2 5.6-2.7v-4.4"/><path d="M21.4 9.6v4.6"/>',
+  library:'<path d="M4 20V8l4-2v14M10 20V6l4 2v12M16 20V9l4 2v9M3 20h18"/>',
+  gear:'<circle cx="12" cy="12" r="3.4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5.6 5.6 7.7 7.7M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>',
+  building:'<path d="M4 21V6l6-3v18M14 21V9l6 3v9M3 21h18"/><path d="M7 9h1M7 13h1M7 17h1M17 13h1M17 17h1"/>',
+  /* ===== أيقونات قديمة لسه بتترسم لأي قسم محفوظ بيها من قبل ===== */
+  microscope:'<path d="M9 21h11M4 21h2M11 5l4 4M8 9l5-5 3 3-5 5zM10 14a5 5 0 0 0 5 5"/>',
+  telescope:'<path d="M3 17l14-8 3 5-14 8z"/><path d="M11 14l-2 6M7 21h8"/>',
+  planet:'<circle cx="12" cy="12" r="7"/><path d="M4.5 14.5c4 2.5 10 3 15 1"/>',
   pipette:'<path d="M14 3l7 7-8 8-7-7z"/><path d="M6 11l-3 3 7 7 3-3"/>',
   scale:'<path d="M12 4v16M6 20h12M4 8h16"/><path d="M7 8l-3 6h6zM17 8l-3 6h6z"/>',
-  book:'<path d="M4 5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2z"/><path d="M8 3v18"/>',
   openbook:'<path d="M12 6C10 4 7 4 4 4v14c3 0 6 0 8 2 2-2 5-2 8-2V4c-3 0-6 0-8 2z"/><path d="M12 6v16"/>',
   notebook:'<path d="M6 3h13v18H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M9 3v18M13 8h3M13 12h3"/>',
   bookmark:'<path d="M7 3h10v18l-5-4-5 4z"/>',
-  cap:'<path d="M2.6 9.2 12 4.6l9.4 4.6-9.4 4.6z"/><path d="M6.4 11.2v4.4c0 1.5 2.5 2.7 5.6 2.7s5.6-1.2 5.6-2.7v-4.4"/><path d="M21.4 9.6v4.6"/>',
-  library:'<path d="M4 20V8l4-2v14M10 20V6l4 2v12M16 20V9l4 2v9M3 20h18"/>',
   heart:'<path d="M12 20s-7-4.4-7-9.3A4 4 0 0 1 12 8a4 4 0 0 1 7 2.7C19 15.6 12 20 12 20z"/>',
   pulse:'<path d="M3 12h4l2-5 4 10 2-5h6"/>',
   pill:'<path d="M10 4l10 10-6 6L4 10z"/><path d="M9 15l6-6"/>',
@@ -100,18 +125,58 @@ const ICO36 = {
   camera:'<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13.5" r="3.5"/>',
   film:'<path d="M3 5h18v14H3zM7 5v14M17 5v14M3 9h4M3 15h4M17 9h4M17 15h4"/>',
   brush:'<path d="M15 4l5 5-9 6-2-2z"/><path d="M9 13l-1 4-4 1 1-4z"/>',
-  globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
   star:'<path d="M12 3l2.7 6 6.3.6-4.7 4.2 1.4 6.2L12 16.8 6.3 20l1.4-6.2L3 9.6 9.3 9z"/>',
-  chart:'<path d="M4 20h16M7 20v-6M12 20V10M17 20v-4"/>',
-  gear:'<circle cx="12" cy="12" r="3.4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5.6 5.6 7.7 7.7M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>',
   bulb:'<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 1 4 10.5V16H8v-2.5A6 6 0 0 1 12 3z"/>',
-  building:'<path d="M4 21V6l6-3v18M14 21V9l6 3v9M3 21h18"/><path d="M7 9h1M7 13h1M7 17h1M17 13h1M17 17h1"/>',
   rocket:'<path d="M12 3c3 2 5 6 5 10l-3 3H10l-3-3c0-4 2-8 5-10z"/><path d="M9 16l-3 5M15 16l3 5"/><circle cx="12" cy="10" r="1.6"/>',
   layers:'<path d="M12 3l9 4.5-9 4.5-9-4.5z"/><path d="M3 12.5 12 17l9-4.5"/><path d="M3 16.5 12 21l9-4.5"/>',
   pin:'<path d="M12 21s7-6 7-11a7 7 0 1 0-14 0c0 5 7 11 7 11z"/><circle cx="12" cy="9.5" r="2.5"/>',
   calc:'<path d="M6 3h12v18H6z"/><path d="M9 7h6M9 11h1M12 11h1M15 11h1M9 15h1M12 15h1M15 15h1M9 18h6"/>'
 };
-const secIcon = s => { const k = s && s.icon ? s.icon : ''; return ICO36[k] ? '<svg viewBox="0 0 24 24">' + ICO36[k] + '</svg>' : icon(s && s.id); };
+/* أسماء الأيقونات بالعربي في منتقي أيقونة القسم */
+const ICO_AR = {
+  flask:'كيمياء عامة',
+  molecule:'كيمياء عضوية',
+  beaker:'كيمياء تحليلية',
+  testtube:'معمل',
+  balance:'ميزان دقيق',
+  microbe:'ميكروبيولوجي',
+  dna:'بيولوجيا جزئية',
+  cell:'خلية',
+  plant:'نبات',
+  animal:'حيوان',
+  insect:'حشرات',
+  fish:'بحار ومصايد',
+  atom:'فيزياء',
+  magnet:'مغناطيسية',
+  wave:'موجات',
+  radiation:'إشعاعية',
+  strata:'جيولوجيا',
+  crystal:'معادن',
+  fossil:'حفريات',
+  volcano:'براكين',
+  globe:'جيوفيزياء',
+  drop:'بيئة',
+  sigma:'رياضيات',
+  curve:'تفاضل وتكامل',
+  chart:'إحصاء',
+  code:'حاسب آلي',
+  chip:'إلكترونيات',
+  book:'كتب ومراجع',
+  cap:'تعليم',
+  library:'مكتبة',
+  gear:'إعدادات',
+  building:'الكلية',
+};
+/* الأيقونة الافتراضية لأقسام الموقع الأساسية: بتتطبق لوحدها من غير ما الإدارة تظبطها */
+const SEC_BASE_ICON = { chemistry: 'flask', biochemistry: 'molecule', physics: 'atom', zoology: 'animal', botany: 'plant', environment: 'drop', university: 'cap' };
+/* قيم الأيقونة القديمة المحفوظة (بستانى/حيوان) قبل المجموعة الجديدة: بتتجاهل لحد أول حفظ من الإدارة */
+const SEC_ICON_OLD = { botany: 'flask', zoology: 'atom' };
+const secIconKey = s => {
+  const k = (s && s.icon) || '', base = (s && SEC_BASE_ICON[s.id]) || '';
+  if (base && (!k || k === SEC_ICON_OLD[s.id])) return base;
+  return ICO36[k] ? k : (base || 'flask');
+};
+const secIcon = s => { const k = secIconKey(s); return ICO36[k] ? '<svg viewBox="0 0 24 24">' + ICO36[k] + '</svg>' : icon(s && s.id); };
 const secColor = s => (s && s.color) ? s.color : color(s && s.id);
 const secList = sem => (sem === 's2' ? (meta.sections2 || []) : meta.sections);
 const secById = (id, sem) => secList(sem).find(s => s.id === id);
@@ -1861,35 +1926,38 @@ unlockSoon();
 let secSem = 's1', secForm = null, secPick = false, secBusy = false;
 const SEC_COLORS = ['#1f9d6b', '#2f6fdb', '#b06a2c', '#8b5cf6', '#d9822b', '#0e8f9e', '#b8446a', '#0b3b4f'];
 const SEC_GROUPS = [
-  ['علوم', ['flask', 'atom', 'dna', 'microscope', 'telescope', 'magnet', 'planet']],
-  ['معمل', ['beaker', 'testtube', 'pipette', 'scale']],
-  ['كتب ودراسة', ['book', 'openbook', 'notebook', 'bookmark', 'cap', 'library']],
-  ['صحة', ['heart', 'pulse', 'pill', 'stetho']],
-  ['فنون', ['palette', 'music', 'camera', 'film', 'brush']],
-  ['عام', ['globe', 'star', 'chart', 'gear', 'bulb', 'building', 'rocket', 'layers', 'pin', 'calc']]
+  ['الكيمياء', ['flask', 'molecule', 'beaker', 'testtube', 'balance']],
+  ['الأحياء', ['microbe', 'dna', 'cell', 'plant', 'animal', 'insect', 'fish']],
+  ['الفيزياء', ['atom', 'magnet', 'wave', 'radiation']],
+  ['الأرض والبيئة', ['strata', 'crystal', 'fossil', 'volcano', 'globe', 'drop']],
+  ['رياضيات وحاسب وإحصاء', ['sigma', 'curve', 'chart', 'code', 'chip']],
+  ['عام', ['book', 'cap', 'library', 'gear', 'building']]
 ];
 const SEC_KEYS = SEC_GROUPS.reduce((a, g) => a.concat(g[1]), []);
 const secFilesIn = (sem, id) => files.filter(f => f.section === id && semOfSub(id, f.subject) === sem).length;
 function secChip(k, on, px) {
-  return '<button class="sbbtn' + (on ? ' on' : '') + '" type="button" data-secicon="' + k + '" style="width:100%;height:40px;'
+  return '<button class="sbbtn' + (on ? ' on' : '') + '" type="button" data-secicon="' + k + '" title="' + (ICO_AR[k] || '') + '" style="width:100%;height:auto;min-height:56px;display:flex;flex-direction:column;justify-content:center;gap:5px;padding:7px 3px 5px;'
     + (on ? 'border-color:var(--deep);background:color-mix(in srgb,var(--deep) 12%,var(--card));color:var(--deep)' : '') + '">'
-    + '<svg viewBox="0 0 24 24" style="width:' + (px || 19) + 'px;height:' + (px || 19) + 'px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;display:block">' + (ICO36[k] || '') + '</svg></button>';
+    + '<svg viewBox="0 0 24 24" style="width:' + (px || 19) + 'px;height:' + (px || 19) + 'px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;display:block">' + (ICO36[k] || '') + '</svg>'
+    + '<span style="font-size:.66rem;font-weight:700;line-height:1.15;text-align:center;color:' + (on ? 'var(--deep)' : 'var(--muted)') + '">' + (ICO_AR[k] || k) + '</span></button>';
 }
 function secCardHTML(o) {
   const ic = ICO36[o.icon] ? '<svg viewBox="0 0 24 24">' + ICO36[o.icon] + '</svg>' : icon(o.id);
   return '<a class="sec" href="#/" style="--c:' + (o.color || '#0b3b4f') + '"><div class="ic">' + ic + '</div><h2>' + esc(o.ar || 'اسم القسم') + '</h2><div class="en">' + esc(o.en || '') + '</div><div class="n">' + (o.n || '0 ملف · 0 مادة') + '</div></a>';
 }
 function secRowHTML(s) {
-  const n = secFilesIn(secSem, s.id), m = (s.subs || []).length;
+  const n = secFilesIn(secSem, s.id), m = (s.subs || []).length, c = s.color || secColor(s);
   const del = s.custom ? '<button class="sbbtn sbdel" type="button" data-secdel="' + esc(s.id) + '" title="حذف القسم">' + TRASH_ICO + '</button>' : '';
-  return '<div class="sbrow"><div class="sbinfo"><b>' + esc(s.ar) + '</b><small>' + n + ' ملف · ' + m + ' مادة' + (s.custom ? '' : ' · قسم أساسي') + '</small></div>'
+  return '<div class="sbrow"><span style="flex:none;width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:color-mix(in srgb,' + c + ' 14%,var(--card));color:' + c + '">'
+    + '<svg viewBox="0 0 24 24" style="width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;display:block">' + (ICO36[secIconKey(s)] || '') + '</svg></span>'
+    + '<div class="sbinfo"><b>' + esc(s.ar) + '</b><small>' + n + ' ملف · ' + m + ' مادة' + (s.custom ? '' : ' · قسم أساسي') + '</small></div>'
     + '<div class="sbacts"><button class="sbbtn" type="button" data-secedit="' + esc(s.id) + '" title="تعديل القسم">' + PENCIL_ICO + '</button>' + del + '</div></div>';
 }
 function secPickHTML() {
   const f = secForm;
   return '<div class="sbform"><h4>أيقونة القسم</h4>'
-    + '<p class="sbhint">' + SEC_KEYS.length + ' أيقونة في ٦ مجموعات — المختارة محددة بالإطار.</p>'
-    + SEC_GROUPS.map(g => '<div style="margin:0 0 8px"><div class="sbhint" style="margin:0 0 5px;font-weight:700">' + g[0] + ' · ' + g[1].length + '</div><div class="sbico">' + g[1].map(k => secChip(k, k === f.icon)).join('') + '</div></div>').join('')
+    + '<p class="sbhint">' + SEC_KEYS.length + ' أيقونة في ' + SEC_GROUPS.length + ' مجموعات — كل أيقونة تحتها اسمها، والمختارة محددة بالإطار.</p>'
+    + SEC_GROUPS.map(g => '<div style="margin:0 0 10px"><div class="sbhint" style="margin:0 0 6px;font-weight:700">' + g[0] + ' · ' + g[1].length + '</div><div class="sbico" style="grid-template-columns:repeat(5,1fr)">' + g[1].map(k => secChip(k, k === f.icon)).join('') + '</div></div>').join('')
     + '<div class="sbbtns"><button class="btn pri" type="button" id="secpickok">تم</button><button class="btn" type="button" id="secpickcx">إلغاء</button></div></div>';
 }
 function secFormHTML() {
@@ -1902,7 +1970,7 @@ function secFormHTML() {
     + '<label>الترم</label><div class="semsw" role="group" aria-label="اختار الترم">'
     + SEMS.map(x => '<button class="semsw-seg' + (secSem === x.id ? ' on' : '') + '" type="button" data-secsem="' + x.id + '">' + x.ar + '</button>').join('') + '</div>'
     + '<p class="sbhint">القسم بيظهر في الترم اللي تختاره بس، مش في الاتنين.</p>'
-    + '<label>الأيقونة</label><div class="sbico">' + quick.map(k => secChip(k, k === f.icon)).join('') + '</div>'
+    + '<label>الأيقونة</label><div class="sbico" style="grid-template-columns:repeat(5,1fr)">' + quick.map(k => secChip(k, k === f.icon)).join('') + '</div>'
     + '<p class="sbhint"><button class="btn" type="button" id="secmore" style="padding:5px 10px;font-size:.78rem">كل الأيقونات · ' + SEC_KEYS.length + '</button></p>'
     + '<label>اللون</label><div class="sbcols">' + SEC_COLORS.map(c => '<button type="button" data-seccolor="' + c + '" style="width:30px;height:30px;border-radius:10px;border:2px solid ' + (c === f.color ? 'var(--ink)' : 'transparent') + ';background:' + c + ';cursor:pointer"></button>').join('') + '</div>'
     + '<div class="sbprev"><div class="lbl">كده هيبان في شبكة الأقسام:</div><div id="secprev">' + secCardHTML({ ar: f.ar, en: f.en, icon: f.icon, color: f.color, id: edit && s ? s.id : '' }) + '</div></div>'
@@ -1933,7 +2001,7 @@ function paintSecs() {
   if (add) add.onclick = () => { secForm = { mode: 'add', ar: '', en: '', ds: '', icon: 'flask', color: SEC_COLORS[0] }; secPick = false; paintSecs(); const n = $('#sbnm'); if (n) n.focus(); };
   box.querySelectorAll('[data-secedit]').forEach(b => b.onclick = () => {
     const s = secById(b.dataset.secedit, secSem); if (!s) return;
-    secForm = { mode: 'edit', id: s.id, ar: s.ar, en: s.en || '', ds: s.ds || '', icon: s.icon || '', color: s.color || secColor(s) };
+    secForm = { mode: 'edit', id: s.id, ar: s.ar, en: s.en || '', ds: s.ds || '', icon: secIconKey(s), color: s.color || secColor(s) };
     secPick = false; paintSecs();
   });
   box.querySelectorAll('[data-secdel]').forEach(b => b.onclick = () => delSec(b.dataset.secdel));
@@ -2005,4 +2073,4 @@ function delSec(id) {
   if (!s.custom) return toast('ده قسم أساسي في الموقع، مينفعش يتمسح. تقدر تعدّل اسمه ولونه.');
   if (!confirm('نمسح «' + s.ar + '» من ' + semAr(secSem) + '؟')) return;
   return postSecs(b => { b.secs[secSem] = b.secs[secSem].filter(x => x.id !== id); }, 'اتشال ✅');
-      }
+  }
