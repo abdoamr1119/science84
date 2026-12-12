@@ -354,8 +354,10 @@ async function readSite() {
   if (!CLOUD) {
     try { return cleanSite(JSON.parse(fs.readFileSync(LOCAL_SITE, 'utf8'))); } catch { return cleanSite(null); }
   }
+  const hit = cacheGet('site');
+  if (hit) return hit;
   const r = await sb('/storage/v1/object/' + BUCKET + '/' + SITE_PATH + '?cb=' + Date.now());
-  if (r.ok && r.body && typeof r.body === 'object') return cleanSite(r.body);
+  if (r.ok && r.body && typeof r.body === 'object') return cacheSet('site', cleanSite(r.body));
   return cleanSite(null);
 }
 
@@ -364,10 +366,12 @@ async function writeSite(data) {
   if (!CLOUD) {
     fs.mkdirSync(DATA, { recursive: true });
     fs.writeFileSync(LOCAL_SITE, body);
+    cacheClear('site');
     return;
   }
   const up = await sb('/storage/v1/object/' + BUCKET + '/' + SITE_PATH, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-upsert': 'true', 'cache-control': 'max-age=0, no-store' }, body });
   if (!up.ok) throw new Error('site_save_failed ' + JSON.stringify(up.body));
+  cacheClear('site');
 }
 
 // اشتراكات الإشعارات (زي محتوى الصفحة: في Supabase أو على القرص محليًا)
@@ -671,11 +675,22 @@ async function delMedia(name) {
   await sb(`/storage/v1/object/${BUCKET}/${mediaObj(name)}`, { method: 'DELETE' });
 }
 
+// ===== كاش قصير في الذاكرة =====
+// الملفات ومحتوى الصفحة بيتغيّروا بس وقت الرفع/التعديل، فمش لازم نسأل Supabase في كل فتح صفحة.
+// CACHE_TTL بالثواني (افتراضي 45). صفر = الكاش مقفول.
+const CACHE_TTL = Math.max(0, parseInt(process.env.CACHE_TTL || '45', 10)) * 1000;
+const CACHE = { files: { at: 0, data: null }, site: { at: 0, data: null } };
+const cacheGet = k => (CACHE_TTL && CACHE[k].data !== null && Date.now() - CACHE[k].at < CACHE_TTL) ? CACHE[k].data : null;
+const cacheSet = (k, v) => { CACHE[k] = { at: Date.now(), data: v }; return v; };
+const cacheClear = k => { CACHE[k] = { at: 0, data: null }; };
+
 async function listFiles() {
   if (!CLOUD) return localFiles;
+  const hit = cacheGet('files');
+  if (hit) return hit;
   const r = await sb('/rest/v1/files?select=id,section,subject,type,title,size,created_at&order=created_at.desc&limit=2000');
   if (!r.ok) throw new Error('list_failed');
-  return r.body.map(row => ({ id: row.id, section: row.section, subject: row.subject, type: row.type, title: row.title, size: row.size, date: row.created_at }));
+  return cacheSet('files', r.body.map(row => ({ id: row.id, section: row.section, subject: row.subject, type: row.type, title: row.title, size: row.size, date: row.created_at })));
 }
 
 async function getFile(id) {
@@ -695,6 +710,7 @@ async function putFile(f, buf) {
   const ins = await sb('/rest/v1/files', { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
     body: JSON.stringify([{ id: f.id, section: f.section, subject: f.subject, type: f.type, title: f.title, size: f.size }]) });
   if (!ins.ok) { await sb(`/storage/v1/object/${BUCKET}/${objPath(f)}`, { method: 'DELETE' }); throw new Error('db_failed ' + JSON.stringify(ins.body)); }
+  cacheClear('files');
 }
 
 async function delFile(f) {
@@ -705,6 +721,7 @@ async function delFile(f) {
   }
   await sb(`/storage/v1/object/${BUCKET}/${objPath(f)}`, { method: 'DELETE' });
   await sb(`/rest/v1/files?id=eq.${encodeURIComponent(f.id)}`, { method: 'DELETE' });
+  cacheClear('files');
 }
 
 function sendFile(req, res, f, download) {
