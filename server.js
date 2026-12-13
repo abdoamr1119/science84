@@ -356,8 +356,17 @@ async function readSite() {
   }
   const hit = cacheGet('site');
   if (hit) return hit;
-  const r = await sb('/storage/v1/object/' + BUCKET + '/' + SITE_PATH + '?cb=' + Date.now());
-  if (r.ok && r.body && typeof r.body === 'object') return cacheSet('site', cleanSite(r.body));
+  if (netDown() && snapSite) return snapSite;
+  try {
+    const r = await sb('/storage/v1/object/' + BUCKET + '/' + SITE_PATH + '?cb=' + Date.now());
+    if (r.ok && r.body && typeof r.body === 'object') {
+      const data = cleanSite(r.body);
+      snapSite = data; saveSnap(snapPath('site.json'), data);
+      markNetUp();
+      return cacheSet('site', data);
+    }
+  } catch (e) { markNetDown(); console.error('site_failed · بنقرا من اللقطة المحلية:', e.message); }
+  if (snapSite) return snapSite;
   return cleanSite(null);
 }
 
@@ -366,12 +375,12 @@ async function writeSite(data) {
   if (!CLOUD) {
     fs.mkdirSync(DATA, { recursive: true });
     fs.writeFileSync(LOCAL_SITE, body);
-    cacheClear('site');
+    invalidateSite();
     return;
   }
   const up = await sb('/storage/v1/object/' + BUCKET + '/' + SITE_PATH, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-upsert': 'true', 'cache-control': 'max-age=0, no-store' }, body });
   if (!up.ok) throw new Error('site_save_failed ' + JSON.stringify(up.body));
-  cacheClear('site');
+  invalidateSite();
 }
 
 // اشتراكات الإشعارات (زي محتوى الصفحة: في Supabase أو على القرص محليًا)
@@ -679,24 +688,71 @@ async function delMedia(name) {
 // الملفات ومحتوى الصفحة بيتغيّروا بس وقت الرفع/التعديل، فمش لازم نسأل Supabase في كل فتح صفحة.
 // CACHE_TTL بالثواني (افتراضي 45). صفر = الكاش مقفول.
 const CACHE_TTL = Math.max(0, parseInt(process.env.CACHE_TTL || '45', 10)) * 1000;
-const CACHE = { files: { at: 0, data: null }, site: { at: 0, data: null } };
+const CACHE = { files: { at: 0, data: null }, site: { at: 0, data: null }, filesJson: { at: 0, data: null }, siteJson: { at: 0, data: null } };
 const cacheGet = k => (CACHE_TTL && CACHE[k].data !== null && Date.now() - CACHE[k].at < CACHE_TTL) ? CACHE[k].data : null;
 const cacheSet = (k, v) => { CACHE[k] = { at: Date.now(), data: v }; return v; };
 const cacheClear = k => { CACHE[k] = { at: 0, data: null }; };
+/* نسخة جاهزة من الرد نفسه: توفير تحويل JSON لكل طلب وقت الضغط */
+const invalidateFiles = () => { cacheClear('files'); cacheClear('filesJson'); };
+/* لو الشبكة وقعت مرة، منحاولش تاني لمدة دقيقة ونقرا من اللقطة على طول — الصفحة تفتح فورًا */
+let netDownUntil = 0;
+const netDown = () => Date.now() < netDownUntil;
+const markNetDown = () => { netDownUntil = Date.now() + 60 * 1000; };
+const markNetUp = () => { netDownUntil = 0; };
+const invalidateSite = () => { cacheClear('site'); cacheClear('siteJson'); };
+
+// ===== لقطة محلية: الموقع يفضل شغال لو الشبكة الخارجة وقعت =====
+// قايمة الملفات ومحتوى الصفحة بيتحفظوا في لقطة جوه الكونتاينر (وفي الريبو نسخة ابتدائية).
+// لو Supabase مش متاح، بنقرا من اللقطة بدل ما الصفحة تطلع فاضية أو ترجع خطأ.
+const SNAP_SEED = path.join(__dirname, 'snapshot');
+const SNAP_LIVE = path.join(DATA, 'snapshot');
+const snapPath = n => path.join(SNAP_LIVE, n);
+function readSnap(p) { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return null; } }
+const snapLast = new Map();
+function saveSnap(p, v) {
+  try {
+    const body = JSON.stringify(v);
+    if (snapLast.get(p) === body) return;      /* مفيش تغيير: مش بنكتب على القرص */
+    fs.mkdirSync(path.dirname(p), { recursive: true });
+    fs.writeFileSync(p, body);
+    snapLast.set(p, body);
+  } catch (e) { console.error('snap_save', e.message); }
+}
+const publicUrl = f => `${SB_URL}/storage/v1/object/public/${BUCKET}/${objPath(f)}`;
+let snapFiles = (() => { const a = readSnap(snapPath('files.json')) || readSnap(path.join(SNAP_SEED, 'files.json')); return Array.isArray(a) ? a : null; })();
+let snapSite = (() => { const x = readSnap(snapPath('site.json')) || readSnap(path.join(SNAP_SEED, 'site.json')); return x && typeof x === 'object' ? cleanSite(x) : null; })();
+/* تحديث اللقطة كل 10 دقايق وقت ما الشبكة شغالة */
+setInterval(() => { invalidateFiles(); invalidateSite(); listFiles().catch(() => {}); readSite().catch(() => {}); }, 10 * 60 * 1000).unref();
 
 async function listFiles() {
   if (!CLOUD) return localFiles;
   const hit = cacheGet('files');
   if (hit) return hit;
-  const r = await sb('/rest/v1/files?select=id,section,subject,type,title,size,created_at&order=created_at.desc&limit=2000');
-  if (!r.ok) throw new Error('list_failed');
-  return cacheSet('files', r.body.map(row => ({ id: row.id, section: row.section, subject: row.subject, type: row.type, title: row.title, size: row.size, date: row.created_at })));
+  if (netDown() && snapFiles) return snapFiles;
+  try {
+    const r = await sb('/rest/v1/files?select=id,section,subject,type,title,size,created_at&order=created_at.desc&limit=2000');
+    if (!r.ok) throw new Error('list_failed');
+    const list = r.body.map(row => ({ id: row.id, section: row.section, subject: row.subject, type: row.type, title: row.title, size: row.size, date: row.created_at }));
+    snapFiles = list; saveSnap(snapPath('files.json'), list);
+    markNetUp();
+    return cacheSet('files', list);
+  } catch (e) {
+    markNetDown();
+    console.error('list_failed · بنقرا من اللقطة المحلية:', e.message);
+    if (snapFiles) return snapFiles;
+    throw e;
+  }
 }
 
 async function getFile(id) {
   if (!CLOUD) return localFiles.find(f => f.id === id) || null;
-  const r = await sb(`/rest/v1/files?id=eq.${encodeURIComponent(id)}&select=id,section,subject,type,title,size`);
-  return r.ok && Array.isArray(r.body) && r.body[0] ? r.body[0] : null;
+  if (netDown()) { const s0 = (snapFiles || []).find(x => x && x.id === id); if (s0) return s0; }
+  try {
+    const r = await sb(`/rest/v1/files?id=eq.${encodeURIComponent(id)}&select=id,section,subject,type,title,size`);
+    if (r.ok && Array.isArray(r.body) && r.body[0]) return r.body[0];
+  } catch (e) { console.error('get_failed · بنقرا من اللقطة المحلية:', e.message); }
+  const f = (snapFiles || cacheGet('files') || []).find(x => x && x.id === id);
+  return f ? { id: f.id, section: f.section, subject: f.subject, type: f.type, title: f.title, size: f.size } : null;
 }
 
 async function putFile(f, buf) {
@@ -710,7 +766,7 @@ async function putFile(f, buf) {
   const ins = await sb('/rest/v1/files', { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
     body: JSON.stringify([{ id: f.id, section: f.section, subject: f.subject, type: f.type, title: f.title, size: f.size }]) });
   if (!ins.ok) { await sb(`/storage/v1/object/${BUCKET}/${objPath(f)}`, { method: 'DELETE' }); throw new Error('db_failed ' + JSON.stringify(ins.body)); }
-  cacheClear('files');
+  invalidateFiles();
 }
 
 async function delFile(f) {
@@ -721,16 +777,116 @@ async function delFile(f) {
   }
   await sb(`/storage/v1/object/${BUCKET}/${objPath(f)}`, { method: 'DELETE' });
   await sb(`/rest/v1/files?id=eq.${encodeURIComponent(f.id)}`, { method: 'DELETE' });
-  cacheClear('files');
+  invalidateFiles();
+}
+
+// ===== كاش الملفات: بنقدّم الملف من الكونتاينر بدل ما نطلب نفس البايتات من Supabase كل مرة =====
+// الهدف: تقليل الـegress من Supabase. أول تحميل لملف بييجي من Supabase ويتحفظ هنا،
+// والتحميلات اللي بعده بتتقدم من الكونتاينر (صفر egress على Supabase).
+// لو الشبكة الخارجة واقعة، بنحوّل الطالب على لينك Supabase العام على طول (المتصفح بيجيبها بنفسه).
+const { Readable } = require('stream');
+const FCACHE_MB = Math.max(0, parseInt(process.env.FILE_CACHE_MB || '200', 10));
+const FCACHE_DIR = path.join(DATA, 'fcache');
+const FCACHE_MAX = FCACHE_MB * 1024 * 1024;
+const FCACHE_FILE_MAX = Math.max(0, parseInt(process.env.FILE_CACHE_FILE_MAX_MB || '60', 10)) * 1024 * 1024;
+const FCACHE_TTL = Math.max(0, parseInt(process.env.FILE_CACHE_TTL_H || '72', 10)) * 3600 * 1000;
+const fcache = new Map();            /* id → { size, at } */
+let fcacheBytes = 0;
+
+function fcacheEvict(keepId) {
+  if (fcacheBytes <= FCACHE_MAX) return;
+  const list = [...fcache.entries()].filter(([id]) => id !== keepId).sort((a, b) => a[1].at - b[1].at);
+  for (const [id, v] of list) {
+    if (fcacheBytes <= FCACHE_MAX) break;
+    try { fs.unlinkSync(path.join(FCACHE_DIR, id + '.pdf')); } catch {}
+    fcache.delete(id); fcacheBytes -= v.size;
+  }
+}
+function fcacheLoad() {
+  if (!FCACHE_MB) return;
+  try {
+    fs.mkdirSync(FCACHE_DIR, { recursive: true });
+    for (const n of fs.readdirSync(FCACHE_DIR)) {
+      const p = path.join(FCACHE_DIR, n);
+      if (!/^[a-f0-9]+\.pdf$/.test(n)) { try { fs.unlinkSync(p); } catch {} continue; }
+      const st = fs.statSync(p);
+      if (FCACHE_TTL && Date.now() - st.mtimeMs > FCACHE_TTL) { try { fs.unlinkSync(p); } catch {} continue; }
+      fcache.set(n.slice(0, -4), { size: st.size, at: st.mtimeMs });
+      fcacheBytes += st.size;
+    }
+    fcacheEvict();
+  } catch (e) { console.error('fcache_load', e.message); }
+}
+if (CLOUD) fcacheLoad();
+
+const fileHeaders = (f, download, size) => {
+  const name = encodeURIComponent(f.title + '.pdf');
+  const h = { 'Content-Type': 'application/pdf', 'Content-Disposition': `${download ? 'attachment' : 'inline'}; filename*=UTF-8''${name}`, 'Cache-Control': 'public, max-age=604800' };
+  if (size) h['Content-Length'] = String(size);
+  return h;
+};
+const redirectPublic = (res, f, download) => {
+  const name = encodeURIComponent(f.title + '.pdf');
+  const url = `${SB_URL}/storage/v1/object/public/${BUCKET}/${objPath(f)}` + (download ? `?download=${name}` : '');
+  res.writeHead(302, { Location: url, 'Cache-Control': 'public, max-age=300' });
+  res.end();
+};
+function fcacheSend(req, res, f, download) {
+  const e = fcache.get(f.id);
+  if (!e) return false;
+  const p = path.join(FCACHE_DIR, f.id + '.pdf');
+  if (!fs.existsSync(p)) { fcache.delete(f.id); fcacheBytes -= e.size; return false; }
+  e.at = Date.now();
+  try { fs.utimesSync(p, new Date(), new Date()); } catch {}
+  res.writeHead(200, fileHeaders(f, download, e.size));
+  fs.createReadStream(p).on('error', () => res.end()).pipe(res);
+  return true;
+}
+async function fcacheFetch(res, f, download) {
+  const url = `${SB_URL}/storage/v1/object/public/${BUCKET}/${objPath(f)}`;
+  const r = await fetch(url, { signal: AbortSignal.timeout(30000) });
+  if (!r.ok || !r.body) throw new Error('upstream ' + r.status);
+  const len = Number(r.headers.get('content-length') || 0);
+  const canCache = FCACHE_MB > 0 && (!len || (FCACHE_FILE_MAX && len <= FCACHE_FILE_MAX));
+  res.writeHead(200, fileHeaders(f, download, len || 0));
+  const body = Readable.fromWeb(r.body);
+  let out = null, tmp = '';
+  if (canCache) {
+    try { fs.mkdirSync(FCACHE_DIR, { recursive: true }); tmp = path.join(FCACHE_DIR, f.id + '.tmp'); out = fs.createWriteStream(tmp); } catch { out = null; }
+  }
+  body.on('data', c => { if (out && !out.write(c)) { body.pause(); out.once('drain', () => body.resume()); } });
+  body.on('end', () => {
+    if (!out) return;
+    out.end(() => {
+      try {
+        const st = fs.statSync(tmp);
+        if (FCACHE_FILE_MAX && st.size > FCACHE_FILE_MAX) { fs.unlinkSync(tmp); return; }
+        fs.renameSync(tmp, path.join(FCACHE_DIR, f.id + '.pdf'));
+        const prev = fcache.get(f.id);
+        if (prev) fcacheBytes -= prev.size;
+        fcache.set(f.id, { size: st.size, at: Date.now() });
+        fcacheBytes += st.size;
+        fcacheEvict(f.id);
+      } catch (e) { try { fs.unlinkSync(tmp); } catch {} }
+    });
+  });
+  body.on('error', () => { if (out) out.destroy(); if (!res.writableEnded) res.end(); });
+  body.pipe(res);
 }
 
 function sendFile(req, res, f, download) {
-  const name = encodeURIComponent(f.title + '.pdf');
   if (CLOUD) {
-    const url = `${SB_URL}/storage/v1/object/public/${BUCKET}/${objPath(f)}` + (download ? `?download=${name}` : '');
-    res.writeHead(302, { Location: url, 'Cache-Control': 'public, max-age=300' });
-    return res.end();
+    if (fcacheSend(req, res, f, download)) return;                 /* من الكونتاينر: صفر egress */
+    if (netDown()) return redirectPublic(res, f, download);        /* الشبكة واقعة: المتصفح يجيبها بنفسه */
+    fcacheFetch(res, f, download).catch(e => {
+      const netErr = e.name === 'TypeError' || /timeout|abort|fetch failed|ECONN|ENOTFOUND|EAI_AGAIN/i.test(String(e.message));
+      if (netErr) markNetDown();
+      console.error('file_fetch · تحويل للمتصفح:', e.message);
+      if (!res.headersSent) redirectPublic(res, f, download); else if (!res.writableEnded) res.end();
+    });
+    return;
   }
+  const name = encodeURIComponent(f.title + '.pdf');
   res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': f.size, 'Content-Disposition': `${download ? 'attachment' : 'inline'}; filename*=UTF-8''${name}` });
   fs.createReadStream(path.join(LOCAL_UP, f.id + '.pdf')).pipe(res);
 }
@@ -826,7 +982,12 @@ async function handle(req, res) {
   }
 
   if (p === '/api/site' && req.method === 'GET') {
-    try { return json(res, 200, withSections(await readSite())); } catch (e) { console.error(e); return json(res, 200, withSections(cleanSite(null))); }
+    try {
+      let body = cacheGet('siteJson');
+      if (!body) { body = JSON.stringify(withSections(await readSite())); cacheSet('siteJson', body); }
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      return res.end(body);
+    } catch (e) { console.error(e); return json(res, 200, withSections(cleanSite(null))); }
   }
 
   /* فحص كود الرفع من غير ما نكتب أي حاجة (بيستخدمه محرر روابط المادة) */
@@ -968,7 +1129,12 @@ async function handle(req, res) {
   }
 
 
-  if (p === '/api/files' && req.method === 'GET') return json(res, 200, await listFiles());
+  if (p === '/api/files' && req.method === 'GET') {
+    let body = cacheGet('filesJson');
+    if (!body) { body = JSON.stringify(await listFiles()); cacheSet('filesJson', body); }
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    return res.end(body);
+  }
 
   if (p === '/api/upload/start' && req.method === 'POST') {
     if (!authed(req)) return json(res, 401, { error: 'كود الرفع غلط' });
