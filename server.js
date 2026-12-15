@@ -2,6 +2,7 @@
 // التخزين: Supabase (سحابي دائم). السيرفر بيرفض يشتغل من غير SUPABASE_URL + SUPABASE_KEY
 // إلا لو اتحدد ALLOW_LOCAL_STORAGE=1 (للتشغيل المحلي بس).
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
+const { Readable } = require('stream');
 
 const PORT = process.env.PORT || 3000;
 const CODE = process.env.UPLOAD_CODE || ''; // لو اتحدد: الرفع والحذف يحتاجوا الكود ده
@@ -10,6 +11,20 @@ const SB_KEY = process.env.SUPABASE_KEY || '';
 const BUCKET = process.env.SUPABASE_BUCKET || 'files';
 const CLOUD = !!(SB_URL && SB_KEY);
 const MAX = 50 * 1024 * 1024;
+
+// ===== التخزين: Tigris (S3 متوافق) أو Supabase Storage =====
+// لو TIGRIS_BUCKET + TIGRIS_KEY_ID + TIGRIS_SECRET متظبطين، كل الكائنات (ملفات PDF ومحتوى الصفحة
+// والمرفقات) بتتخزن في Tigris بنفس المفاتيح بالظبط. Supabase بيفضل للفهرس (جدول files) وباقي الخدمات.
+const TIGRIS = {
+  bucket: process.env.TIGRIS_BUCKET || '',
+  keyId: process.env.TIGRIS_KEY_ID || '',
+  secret: process.env.TIGRIS_SECRET || '',
+  endpoint: process.env.TIGRIS_ENDPOINT || 'https://t3.storage.dev',
+  region: process.env.TIGRIS_REGION || 'auto',
+  style: process.env.TIGRIS_STYLE || 'virtual',
+};
+const S3ON = !!(TIGRIS.bucket && TIGRIS.keyId && TIGRIS.secret);
+const s3 = S3ON ? require('./s3.js').makeClient(TIGRIS) : null;
 
 // ===== مرفقات الإعلانات: صورة واحدة وصوت واحد لكل إعلان =====
 // الصورة لحد 5 ميجا (JPG أو PNG) والتسجيل لحد 2 ميجا (MP3 أو M4A).
@@ -358,7 +373,7 @@ async function readSite() {
   if (hit) return hit;
   if (netDown() && snapSite) return snapSite;
   try {
-    const r = await sb('/storage/v1/object/' + BUCKET + '/' + SITE_PATH + '?cb=' + Date.now());
+    const r = await stGetJson(SITE_PATH);
     if (r.ok && r.body && typeof r.body === 'object') {
       const data = cleanSite(r.body);
       snapSite = data; saveSnap(snapPath('site.json'), data);
@@ -378,7 +393,7 @@ async function writeSite(data) {
     invalidateSite();
     return;
   }
-  const up = await sb('/storage/v1/object/' + BUCKET + '/' + SITE_PATH, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-upsert': 'true', 'cache-control': 'max-age=0, no-store' }, body });
+  const up = await stPutJson(SITE_PATH, body);
   if (!up.ok) throw new Error('site_save_failed ' + JSON.stringify(up.body));
   invalidateSite();
 }
@@ -389,7 +404,7 @@ async function readSubs() {
   if (!CLOUD) {
     try { const a = JSON.parse(fs.readFileSync(path.join(DATA, 'push-subs.json'), 'utf8')); return Array.isArray(a) ? a : []; } catch { return []; }
   }
-  const r = await sb('/storage/v1/object/' + BUCKET + '/' + SUBS_PATH + '?cb=' + Date.now());
+  const r = await stGetJson(SUBS_PATH);
   return Array.isArray(r.body) ? r.body : [];
 }
 async function writeSubs(list) {
@@ -399,7 +414,7 @@ async function writeSubs(list) {
     fs.writeFileSync(path.join(DATA, 'push-subs.json'), body);
     return;
   }
-  const up = await sb('/storage/v1/object/' + BUCKET + '/' + SUBS_PATH, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-upsert': 'true', 'cache-control': 'max-age=0, no-store' }, body });
+  const up = await stPutJson(SUBS_PATH, body);
   if (!up.ok) throw new Error('subs_save_failed');
 }
 // ===== إحصائيات الزيارات: أرقام مجهولة بس، في نفس مكان تخزين المحتوى =====
@@ -456,7 +471,7 @@ async function readStatsFile() {
     try { return { ok: true, data: cleanStats(JSON.parse(fs.readFileSync(LOCAL_STATS, 'utf8'))) }; }
     catch (e) { return { ok: e.code === 'ENOENT', data: null }; }
   }
-  const r = await sb('/storage/v1/object/' + BUCKET + '/' + STATS_PATH + '?cb=' + Date.now());
+  const r = await stGetJson(STATS_PATH);
   if (r.ok && r.body && typeof r.body === 'object') return { ok: true, data: cleanStats(r.body) };
   const missing = r.status === 404 || !!(r.body && (r.body.error === 'not_found' || r.body.error === 'Not found'));
   return { ok: missing, data: null };
@@ -464,7 +479,7 @@ async function readStatsFile() {
 async function writeStatsFile(o) {
   const body = JSON.stringify(o);
   if (!CLOUD) { fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(LOCAL_STATS, body); return; }
-  const up = await sb('/storage/v1/object/' + BUCKET + '/' + STATS_PATH, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-upsert': 'true', 'cache-control': 'max-age=0, no-store' }, body });
+  const up = await stPutJson(STATS_PATH, body);
   if (!up.ok) throw new Error('stats_save_failed ' + JSON.stringify(up.body));
 }
 /* لو مقدرناش نقرا الأرقام القديمة من التخزين، بنوقف التسجيل في التشغيل ده
@@ -597,12 +612,14 @@ async function getVapid() {
     vapidCache = obj;
     return obj;
   }
-  const got = await sb('/storage/v1/object/' + PRIV_BUCKET + '/vapid.json?cb=' + Date.now());
+  const got = S3ON ? await stGetJson(PRIV_BUCKET + '/vapid.json')
+                   : await sb('/storage/v1/object/' + PRIV_BUCKET + '/vapid.json?cb=' + Date.now());
   if (got.ok && got.body && typeof got.body === 'object' && got.body.privateKey && got.body.publicKey) { vapidCache = got.body; return got.body; }
-  if (!(await ensurePrivateBucket())) throw new Error('vapid_bucket_failed');
+  if (!S3ON && !(await ensurePrivateBucket())) throw new Error('vapid_bucket_failed');
   const k = wp.generateKeys();
   const obj = { publicKey: k.publicKey, privateKey: k.privateKey, subject: VAPID_SUBJECT, at: new Date().toISOString() };
-  const up = await sb('/storage/v1/object/' + PRIV_BUCKET + '/vapid.json', { method: 'POST',
+  const up = S3ON ? await stPutJson(PRIV_BUCKET + '/vapid.json', JSON.stringify(obj))
+                  : await sb('/storage/v1/object/' + PRIV_BUCKET + '/vapid.json', { method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-upsert': 'true', 'cache-control': 'max-age=0, no-store' },
     body: JSON.stringify(obj) });
   if (!up.ok) throw new Error('vapid_save_failed ' + JSON.stringify(up.body));
@@ -642,6 +659,41 @@ async function sb(p, opts = {}) {
   return { ok: r.ok, status: r.status, body };
 }
 
+// ===== طبقة تخزين واحدة للكائنات (Tigris أو Supabase) =====
+// نفس أسماء المفاتيح بالظبط في الحالتين، فمسارات الملفات ما بتتغيرش.
+const stGetJson = async key => {
+  if (!S3ON) return sb('/storage/v1/object/' + BUCKET + '/' + key + '?cb=' + Date.now());
+  const r = await s3.get(key);
+  if (!r.ok) return { ok: false, status: r.status, body: null };
+  try { return { ok: true, status: 200, body: JSON.parse(r.buf.toString('utf8')) }; }
+  catch (e) { return { ok: false, status: 200, body: null }; }
+};
+const stPutJson = async (key, body) => {
+  if (!S3ON) return sb('/storage/v1/object/' + BUCKET + '/' + key, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-upsert': 'true', 'cache-control': 'max-age=0, no-store' }, body });
+  return s3.put(key, Buffer.from(body), 'application/json');
+};
+const stPutBuf = async (key, buf, type, upsert) => {
+  if (!S3ON) return sb('/storage/v1/object/' + BUCKET + '/' + key, { method: 'POST', headers: { 'Content-Type': type, 'x-upsert': upsert ? 'true' : 'false', 'cache-control': 'public, max-age=31536000' }, body: buf });
+  if (!upsert) { const h = await s3.head(key); if (h.ok) return { ok: false, status: 409, body: { error: 'exists' } }; }
+  return s3.put(key, buf, type);
+};
+const stDel = async key => {
+  if (!S3ON) return sb('/storage/v1/object/' + BUCKET + '/' + key, { method: 'DELETE' });
+  return s3.del(key);
+};
+// مصدر بايتات الملف: Tigris بطلب موقّع من السيرفر، أو لينك Supabase العام
+async function openFileStream(f) {
+  if (S3ON) {
+    const r = await s3.getStream(objPath(f));
+    if (!r.ok) throw new Error('upstream ' + r.status);
+    return { body: Readable.fromWeb(r.body), len: r.size || 0 };
+  }
+  const url = `${SB_URL}/storage/v1/object/public/${BUCKET}/${objPath(f)}`;
+  const r = await fetch(url, { signal: AbortSignal.timeout(30000) });
+  if (!r.ok || !r.body) throw new Error('upstream ' + r.status);
+  return { body: Readable.fromWeb(r.body), len: Number(r.headers.get('content-length') || 0) };
+}
+
 const objPath = f => `${f.section}/${f.subject}/${f.id}.pdf`;
 
 // ===== تخزين مرفقات الإعلانات (نفس بكت الموقع، تحت _site/media) =====
@@ -675,13 +727,13 @@ async function putMedia(name, buf, mime) {
     fs.writeFileSync(path.join(LOCAL_UP, name), buf);
     return;
   }
-  const up = await sb(`/storage/v1/object/${BUCKET}/${mediaObj(name)}`, { method: 'POST', headers: { 'Content-Type': mime, 'x-upsert': 'true', 'cache-control': 'public, max-age=31536000' }, body: buf });
+  const up = await stPutBuf(mediaObj(name), buf, mime, true);
   if (!up.ok) throw new Error('media_save_failed ' + JSON.stringify(up.body));
 }
 async function delMedia(name) {
   if (!MEDIA_RE.test(String(name || ''))) return;
   if (!CLOUD) { try { fs.unlinkSync(path.join(LOCAL_UP, name)); } catch (e) {} return; }
-  await sb(`/storage/v1/object/${BUCKET}/${mediaObj(name)}`, { method: 'DELETE' });
+  await stDel(mediaObj(name));
 }
 
 // ===== كاش قصير في الذاكرة =====
@@ -718,7 +770,8 @@ function saveSnap(p, v) {
     snapLast.set(p, body);
   } catch (e) { console.error('snap_save', e.message); }
 }
-const publicUrl = f => `${SB_URL}/storage/v1/object/public/${BUCKET}/${objPath(f)}`;
+/* بكت Tigris خاص: مفيش لينك عام للملفات، كل التحميل بيمر على السيرفر الموقّع */
+const publicUrl = f => S3ON ? '' : `${SB_URL}/storage/v1/object/public/${BUCKET}/${objPath(f)}`;
 let snapFiles = (() => { const a = readSnap(snapPath('files.json')) || readSnap(path.join(SNAP_SEED, 'files.json')); return Array.isArray(a) ? a : null; })();
 let snapSite = (() => { const x = readSnap(snapPath('site.json')) || readSnap(path.join(SNAP_SEED, 'site.json')); return x && typeof x === 'object' ? cleanSite(x) : null; })();
 /* تحديث اللقطة كل 10 دقايق وقت ما الشبكة شغالة */
@@ -761,11 +814,11 @@ async function putFile(f, buf) {
     localFiles.unshift(f); saveLocal();
     return;
   }
-  const up = await sb(`/storage/v1/object/${BUCKET}/${objPath(f)}`, { method: 'POST', headers: { 'Content-Type': 'application/pdf', 'x-upsert': 'false' }, body: buf });
+  const up = await stPutBuf(objPath(f), buf, 'application/pdf', false);
   if (!up.ok) throw new Error('upload_failed ' + JSON.stringify(up.body));
   const ins = await sb('/rest/v1/files', { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
     body: JSON.stringify([{ id: f.id, section: f.section, subject: f.subject, type: f.type, title: f.title, size: f.size }]) });
-  if (!ins.ok) { await sb(`/storage/v1/object/${BUCKET}/${objPath(f)}`, { method: 'DELETE' }); throw new Error('db_failed ' + JSON.stringify(ins.body)); }
+  if (!ins.ok) { await stDel(objPath(f)); throw new Error('db_failed ' + JSON.stringify(ins.body)); }
   invalidateFiles();
 }
 
@@ -775,7 +828,7 @@ async function delFile(f) {
     localFiles = localFiles.filter(x => x.id !== f.id); saveLocal();
     return;
   }
-  await sb(`/storage/v1/object/${BUCKET}/${objPath(f)}`, { method: 'DELETE' });
+  await stDel(objPath(f));
   await sb(`/rest/v1/files?id=eq.${encodeURIComponent(f.id)}`, { method: 'DELETE' });
   invalidateFiles();
 }
@@ -784,7 +837,6 @@ async function delFile(f) {
 // الهدف: تقليل الـegress من Supabase. أول تحميل لملف بييجي من Supabase ويتحفظ هنا،
 // والتحميلات اللي بعده بتتقدم من الكونتاينر (صفر egress على Supabase).
 // لو الشبكة الخارجة واقعة، بنحوّل الطالب على لينك Supabase العام على طول (المتصفح بيجيبها بنفسه).
-const { Readable } = require('stream');
 const FCACHE_MB = Math.max(0, parseInt(process.env.FILE_CACHE_MB || '200', 10));
 const FCACHE_DIR = path.join(DATA, 'fcache');
 const FCACHE_MAX = FCACHE_MB * 1024 * 1024;
@@ -843,13 +895,11 @@ function fcacheSend(req, res, f, download) {
   return true;
 }
 async function fcacheFetch(res, f, download) {
-  const url = `${SB_URL}/storage/v1/object/public/${BUCKET}/${objPath(f)}`;
-  const r = await fetch(url, { signal: AbortSignal.timeout(30000) });
-  if (!r.ok || !r.body) throw new Error('upstream ' + r.status);
-  const len = Number(r.headers.get('content-length') || 0);
+  const src = await openFileStream(f);
+  const len = src.len;
   const canCache = FCACHE_MB > 0 && (!len || (FCACHE_FILE_MAX && len <= FCACHE_FILE_MAX));
   res.writeHead(200, fileHeaders(f, download, len || 0));
-  const body = Readable.fromWeb(r.body);
+  const body = src.body;
   let out = null, tmp = '';
   if (canCache) {
     try { fs.mkdirSync(FCACHE_DIR, { recursive: true }); tmp = path.join(FCACHE_DIR, f.id + '.tmp'); out = fs.createWriteStream(tmp); } catch { out = null; }
@@ -875,6 +925,17 @@ async function fcacheFetch(res, f, download) {
 }
 
 function sendFile(req, res, f, download) {
+  if (S3ON) {
+    if (fcacheSend(req, res, f, download)) return;                 /* من الكونتاينر: صفر egress */
+    fcacheFetch(res, f, download).catch(e => {
+      const netErr = e.name === 'TypeError' || /timeout|abort|fetch failed|ECONN|ENOTFOUND|EAI_AGAIN/i.test(String(e.message));
+      if (netErr) markNetDown();
+      console.error('file_fetch · فشل التحميل من Tigris:', e.message);
+      if (!res.headersSent) { res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': '30' }); res.end('الملف مش متاح دلوقتي، جرّب تاني بعد شوية'); }
+      else if (!res.writableEnded) res.end();
+    });
+    return;
+  }
   if (CLOUD) {
     if (fcacheSend(req, res, f, download)) return;                 /* من الكونتاينر: صفر egress */
     if (netDown()) return redirectPublic(res, f, download);        /* الشبكة واقعة: المتصفح يجيبها بنفسه */
@@ -1241,6 +1302,15 @@ async function handle(req, res) {
   /* المرفقات بتتقدّم من نفس السيرفر: في السحابة تحويل لمكان التخزين، ومحليًا من القرص */
   const mm = p.match(/^\/m\/([A-Za-z0-9]+\.(jpg|png|mp3|m4a))$/);
   if (mm) {
+    if (S3ON) {
+      const type = { jpg: 'image/jpeg', png: 'image/png', mp3: 'audio/mpeg', m4a: 'audio/mp4' }[mm[2]] || 'application/octet-stream';
+      try {
+        const r = await s3.getStream(mediaObj(mm[1]));
+        if (!r.ok) { res.writeHead(404); return res.end(); }
+        res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'public, max-age=604800' });
+        return Readable.fromWeb(r.body).on('error', () => res.end()).pipe(res);
+      } catch (e) { console.error('media_stream', e.message); res.writeHead(502); return res.end(); }
+    }
     if (CLOUD) {
       res.writeHead(302, { Location: `${SB_URL}/storage/v1/object/public/${BUCKET}/${mediaObj(mm[1])}`, 'Cache-Control': 'public, max-age=604800' });
       return res.end();
