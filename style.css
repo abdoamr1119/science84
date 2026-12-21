@@ -431,6 +431,20 @@ html[data-theme="dark"] .frk{background:var(--mint);color:#062430}
 .fnn{flex:none;font-weight:800;font-size:.9rem}
 .stfirst{text-align:center;margin:14px 0 2px}
 .stfirst span{display:inline-block;background:color-mix(in srgb,var(--mint) 18%,var(--card));border:1px solid color-mix(in srgb,var(--mint) 38%,var(--line));border-radius:99px;padding:6px 15px;color:var(--muted);font-size:.77rem}
+
+/* ===== اختيار يوم معين في إحصائيات الزيارات ===== */
+.stday{display:flex;align-items:center;justify-content:flex-start;gap:6px;flex-wrap:wrap;margin:-2px 0 14px}
+.stdate{position:relative;display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:99px;padding:7px 13px;font:inherit;font-size:.84rem;cursor:pointer;white-space:nowrap;overflow:hidden}
+.stdate:hover{border-color:var(--deep)}
+.stdatetx{white-space:nowrap}
+.stdate svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.stdate input{position:absolute;inset:0;width:100%;height:100%;opacity:0;border:0;padding:0;margin:0;cursor:pointer;font:inherit}
+.stdate.on{background:var(--deep);border-color:var(--deep);color:#fff;font-weight:600}
+html[data-theme="dark"] .stdate.on{background:var(--mint);color:#062430;border-color:var(--mint)}
+.stx{width:30px;height:30px;display:grid;place-items:center;border:1px solid var(--line);background:var(--card);color:var(--muted);font:inherit;font-size:.8rem;line-height:1;cursor:pointer;border-radius:99px;padding:0}
+.stx:hover{color:var(--ink);border-color:var(--deep)}
+.sb.on .sbarw i{background:linear-gradient(180deg,#ffd98a,#ffc857)}
+.sb.on .sbl,.sb.on .sbv{color:var(--ink);font-weight:700}
 @media(max-width:700px){
   .ahead{flex-direction:column;align-items:stretch;gap:8px;padding-bottom:0}
   .atabs{margin-bottom:0;gap:18px}

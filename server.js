@@ -423,10 +423,10 @@ async function writeSubs(list) {
 // العدّادات في الذاكرة وبتتحفظ على التخزين كل شوية، والقراءة بكود الرفع بس.
 const STATS_PATH = '_site/stats.json';
 const LOCAL_STATS = path.join(DATA, 'stats.json');
-const STATS_KEEP = 95;          // آخر 95 يوم وبس، والباقي بيتشال
+const STATS_KEEP = 365;         // آخر 365 يوم وبس، والباقي بيتشال
 const STATS_DEV_CAP = 6000;     // أقصى عدد بصمات أجهزة بنحفظها في اليوم الواحد
 const STATS_TZ = 'Africa/Cairo';
-const STATS_FLUSH_MS = 6000;
+const STATS_FLUSH_MS = 60000;
 
 let stats = null, statsLoad = null, statsDirty = false, statsTimer = null, statsBusy = false, statsNoWrite = false;
 const hitSeen = new Map();
@@ -556,8 +556,13 @@ function dayKeysBack(n, base) {
   }
   return out;
 }
-function aggregate(days, n) {
-  const keys = dayKeysBack(n), devs = new Set();
+/* تاريخ يوم محدد → وقت ثابت نص النهار UTC، عشان dayKeysBack تحسب أيام القاهرة صح */
+function dayStamp(k) {
+  const t = Date.parse(k + 'T12:00:00Z');
+  return isNaN(t) ? Date.now() : t;
+}
+function aggregate(days, keys) {
+  const devs = new Set();
   const sec = {}, fil = {};
   let visits = 0, fileOpens = 0;
   for (const k of keys) {
@@ -1019,19 +1024,24 @@ async function handle(req, res) {
   if (p === '/api/stats' && req.method === 'GET') {
     if (!authed(req)) return json(res, 401, { error: 'الكود غلط' });
     const r = url.searchParams.get('range') || '7';
+    const isDay = r === 'day';
+    const day = (url.searchParams.get('d') || '').trim();
+    if (isDay && !/^\d{4}-\d{2}-\d{2}$/.test(day)) return json(res, 400, { error: 'التاريخ غلط' });
     const n = r === 'today' ? 1 : r === '30' ? 30 : 7;
+    const week = dayKeysBack(7, isDay ? dayStamp(day) : null);
     try { await ensureStats(); } catch (e) { console.error('stats', e.message); }
-    if (!stats) return json(res, 200, { range: r, days: n, at: new Date().toISOString(), total: { visits: 0, devices: 0, files: 0 }, week: dayKeysBack(7).map(d => ({ d, n: 0 })), sections: [], files: [], firstDay: null, empty: true });
-    const a = aggregate(stats.days, n);
+    if (!stats) return json(res, 200, { range: r, day: isDay ? day : null, days: isDay ? 1 : n, at: new Date().toISOString(), total: { visits: 0, devices: 0, files: 0 }, week: week.map(d => ({ d, n: 0 })), sections: [], files: [], firstDay: null, empty: true });
+    const a = aggregate(stats.days, isDay ? [day] : dayKeysBack(n));
     let list = [];
     try { list = await listFiles(); } catch (e) {}
     const byId = new Map((list || []).map(f => [f.id, f]));
     return json(res, 200, {
       range: r,
-      days: n,
+      day: isDay ? day : null,
+      days: isDay ? 1 : n,
       at: new Date().toISOString(),
       total: { visits: a.visits, devices: a.devices, files: a.fileOpens },
-      week: dayKeysBack(7).map(d => ({ d, n: (stats.days[d] || {}).v || 0 })),
+      week: week.map(d => ({ d, n: (stats.days[d] || {}).v || 0 })),
       sections: a.sections,
       files: a.files.map(x => {
         const f = byId.get(x.id);

@@ -1064,7 +1064,7 @@ function bindEd(draw) {
 }
 
 /* ===== نافذة إدارة المحتوى: تاب الإعدادات زي ما هو، وتاب إحصائيات الزيارات ===== */
-let statsRange = '7', statsPrefetched = null;
+let statsRange = '7', statsDay = '', statsPrefetched = null;
 
 /* ===== تاب المواد: إضافة وتعديل وحذف مواد كل قسم في الترمين =====
    كل عملية بتتحفظ لوحدها على طول، ومفيش زرار حفظ للنافذة. الكود بيتولد من الاسم
@@ -1416,6 +1416,9 @@ const num = n => Number(n || 0).toLocaleString('en-US');
 const secAr = id => { const s = secById(id); return s ? s.ar : 'قسم'; };
 const stTime = iso => { try { return new Date(iso).toLocaleTimeString('ar-EG-u-nu-latn', { hour: 'numeric', minute: '2-digit' }); } catch (e) { return ''; } };
 const stDay = k => { try { return new Date(k + 'T12:00:00').toLocaleDateString('ar-EG', { weekday: 'long' }); } catch (e) { return k; } };
+/* اليوم الكامل بالتاريخ، زي «الخميس 17 ديسمبر 2026» */
+const stFullDay = k => { try { return new Date(k + 'T12:00:00').toLocaleDateString('ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).replace(/،/g, ''); } catch (e) { return k; } };
+const CAL_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>';
 
 async function loadStats() {
   const box = $('#astats'); if (!box) return;
@@ -1424,19 +1427,31 @@ async function loadStats() {
   statsPrefetched = null;
   if (!d) {
     try {
-      const r = await fetch('/api/stats?range=' + statsRange, { headers: { 'x-code': adminCode }, cache: 'no-store' });
+      const q = statsRange === 'day' ? 'range=day&d=' + encodeURIComponent(statsDay) : 'range=' + statsRange;
+      const r = await fetch('/api/stats?' + q, { headers: { 'x-code': adminCode }, cache: 'no-store' });
       if (r.ok) d = await r.json();
     } catch (e) {}
   }
   if (!box.isConnected) return;
   if (!d) { box.innerHTML = '<div class="empty sm">مش قادر أجيب الأرقام دلوقتي. جرّب تاني.</div>'; return; }
   box.innerHTML = statsHTML(d);
-  box.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { statsRange = b.dataset.r; loadStats(); });
+  box.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { statsRange = b.dataset.r; statsDay = ''; loadStats(); });
+  const pick = box.querySelector('#stdaypick');
+  if (pick) pick.onchange = () => {
+    const v = String(pick.value || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return;
+    statsRange = 'day'; statsDay = v; loadStats();
+  };
+  const clr = box.querySelector('[data-dayclear]');
+  if (clr) clr.onclick = () => { statsRange = '7'; statsDay = ''; loadStats(); };
 }
 
 function statsHTML(d) {
   const t = d.total || { visits: 0, devices: 0, files: 0 };
   const week = d.week || [], secs = d.sections || [], list = d.files || [];
+  const isDay = d.range === 'day' && !!d.day;
+  const dayKey = isDay ? String(d.day) : '';
+  const todayKey = (() => { try { return new Date().toLocaleDateString('en-CA'); } catch (e) { return ''; } })();
   const maxW = Math.max(1, ...week.map(w => w.n));
   const maxS = Math.max(1, ...secs.map(x => x.n));
   const empty = !!d.empty;
@@ -1447,9 +1462,14 @@ function statsHTML(d) {
     return (same ? 'النهاردة ' : dt.toLocaleDateString('ar-EG', { day: 'numeric', month: 'long' }) + ' ') + stTime(d.at);
   })();
   const rg = (k, label) => `<button class="rg${statsRange === k ? ' on' : ''}" type="button" data-r="${k}" aria-pressed="${statsRange === k}">${label}</button>`;
+  /* سطر اختيار يوم معين: الشيب نفسه هو حقل التاريخ الأصلي بتاع الموبايل، مخفي تحت الشكل */
+  const dayRow = `<div class="stday"><span class="stdate${isDay ? ' on' : ''}" title="اختار يوم">${CAL_ICON}<span class="stdatetx">${isDay ? esc(stFullDay(dayKey)) : 'يوم معين'}</span><input type="date" id="stdaypick" value="${isDay ? dayKey : ''}"${d.firstDay ? ` min="${esc(d.firstDay)}"` : ''}${todayKey ? ` max="${todayKey}"` : ''} aria-label="اختار يوم"></span>${isDay ? '<button class="stx" type="button" data-dayclear aria-label="مسح اليوم">✕</button>' : ''}</div>`;
+  const head = `<div class="sttop"><div class="stupd">آخر تحديث ${esc(up)}</div><div class="strange" role="group" aria-label="المدة">${rg('today', 'اليوم')}${rg('7', '7 أيام')}${rg('30', '30 يوم')}</div></div>${dayRow}`;
+  /* يوم من غير أرقام: رسالة واضحة بدل أصفار */
+  if (isDay && empty) return head + '<div class="stempty"><b>مفيش أرقام لليوم ده</b><span>مفيش زيارات متسجلة في اليوم ده. اختار يوم تاني.</span></div>';
 
   const weekHTML = week.some(w => w.n)
-    ? `<div class="stbars">${week.map(w => `<div class="sb"><span class="sbv">${num(w.n)}</span><div class="sbarw"><i style="height:${w.n ? Math.max(9, Math.round(w.n / maxW * 100)) : 0}%"></i></div><span class="sbl">${stDay(w.d)}</span></div>`).join('')}</div>`
+    ? `<div class="stbars">${week.map(w => `<div class="sb${isDay && w.d === dayKey ? ' on' : ''}"><span class="sbv">${num(w.n)}</span><div class="sbarw"><i style="height:${w.n ? Math.max(9, Math.round(w.n / maxW * 100)) : 0}%"></i></div><span class="sbl">${stDay(w.d)}</span></div>`).join('')}</div>`
     : `<div class="stempty"><b>لسه مفيش زيارات في الأسبوع ده</b><span>العد ما بدأش. أول زيارة هتظهر هنا على طول.</span></div>
        <div class="stdays">${week.map(w => `<span>${stDay(w.d)}</span>`).join('')}</div>`;
 
@@ -1461,14 +1481,14 @@ function statsHTML(d) {
     ? list.map((f, i) => `<div class="frow"><span class="frk">${i + 1}</span><div class="ftx"><b>${esc(f.title)}</b><small>${esc(TYPES[f.type] || 'ملف')} · ${esc(secAr(f.section))}</small></div><span class="fnn">${num(f.n)}</span></div>`).join('')
     : '<div class="stempty"><b>لسه مفيش ملفات اتفتحت</b><span>الملفات الأكثر فتحًا هتظهر هنا بالترتيب.</span></div>';
 
-  return `<div class="sttop"><div class="stupd">آخر تحديث ${esc(up)}</div><div class="strange" role="group" aria-label="المدة">${rg('today', 'اليوم')}${rg('7', '7 أيام')}${rg('30', '30 يوم')}</div></div>
+  return `${head}
   <div class="stcards">
     <div class="stc hl"><span class="stcl">الزيارات</span><span class="stcv">${num(t.visits)}</span><span class="stcn">صفحات مفتوحة</span></div>
     <div class="stc"><span class="stcl">أجهزة مختلفة</span><span class="stcv">${num(t.devices)}</span><span class="stcn">كل جهاز بيتحسب مرة</span></div>
     <div class="stc"><span class="stcl">ملفات مفتوحة</span><span class="stcv">${num(t.files)}</span><span class="stcn">فتح أو تحميل</span></div>
   </div>
   <div class="stgrid">
-    <section class="stbox"><div class="sbh"><h4>الزيارات على مدار الأسبوع</h4></div>${weekHTML}<p class="stnote">عمود لكل يوم بعدد زياراته. مفيش خط اتجاه ولا تقديرات.</p></section>
+    <section class="stbox"><div class="sbh"><h4>${isDay ? 'الزيارات في الأسبوع اللي فيه اليوم ده' : 'الزيارات على مدار الأسبوع'}</h4></div>${weekHTML}<p class="stnote">${isDay ? 'عمود لكل يوم. اليوم اللي مختاره بالذهبي.' : 'عمود لكل يوم بعدد زياراته. مفيش خط اتجاه ولا تقديرات.'}</p></section>
     <section class="stbox"><div class="sbh"><h4>أكثر الأقسام فتحًا</h4></div>${secHTML}<p class="stnote">الزيارة الواحدة ممكن تفتح أكتر من قسم.</p></section>
   </div>
   <section class="stbox"><div class="sbh"><h4>أكثر الملفات فتحًا</h4></div>${fileHTML}</section>
