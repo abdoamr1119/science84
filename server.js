@@ -915,6 +915,12 @@ async function delFile(f) {
     snapFiles = next; saveSnap(snapPath('files.json'), next);
   });
   invalidateFiles();
+  /* نفس الجدول القديم في Supabase: بنشيل الصف كمان عشان الملف مايسيبش أثر في أي مكان.
+     لو فشل مش بنوقف الحذف، المصدر بقى Tigris. */
+  try {
+    const r = await sb('/rest/v1/files?id=eq.' + encodeURIComponent(f.id), { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+    if (!r.ok) console.error('sb_mirror_del', r.status);
+  } catch (e) { console.error('sb_mirror_del', e.message); }
 }
 
 // ===== كاش الملفات: بنقدّم الملف من الكونتاينر بدل ما نطلب نفس البايتات من Supabase كل مرة =====
