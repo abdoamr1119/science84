@@ -782,15 +782,73 @@ let snapSite = (() => { const x = readSnap(snapPath('site.json')) || readSnap(pa
 /* تحديث اللقطة كل 10 دقايق وقت ما الشبكة شغالة */
 setInterval(() => { invalidateFiles(); invalidateSite(); listFiles().catch(() => {}); readSite().catch(() => {}); }, 10 * 60 * 1000).unref();
 
+/* ===== قائمة الملفات بقت في Tigris جنب محتوى الصفحة =====
+   قبل كده كانت بتتقرا من جدول Supabase مع كل فتح صفحة (egress من Supabase).
+   دلوقتي المصدر الوحيد للقراءة هو _site/files.json في نفس بكت المحتوى،
+   وجدول Supabase بيفضل زي ما هو: نسخة تاريخية بنسجّل فيها الرفع، ومصدر
+   أول مرة بس لو الملف لسه مش موجود في Tigris. */
+const FILES_PATH = '_site/files.json';
+const FILES_CAP = 2000;
+let filesWrite = Promise.resolve();
+const withFiles = fn => { const p = filesWrite.then(fn, fn); filesWrite = p.catch(() => {}); return p; };
+
+/* نفس شكل الصف اللي كان جاي من Supabase بالظبط: id · section · subject · type · title · size · date */
+const cleanFileRow = x => {
+  if (!x || typeof x !== 'object') return null;
+  const id = String(x.id || '').toLowerCase();
+  if (!/^[a-f0-9]{6,32}$/.test(id)) return null;
+  const section = String(x.section || '').slice(0, 40);
+  const subject = String(x.subject || '').slice(0, 80);
+  if (!section || !subject) return null;
+  return {
+    id, section, subject,
+    type: String(x.type || 'other').slice(0, 20),
+    title: String(x.title || '').slice(0, 300),
+    size: Math.max(0, Math.round(Number(x.size) || 0)),
+    date: String(x.date || '').slice(0, 40)
+  };
+};
+const cleanFileList = a => {
+  if (!Array.isArray(a)) return null;
+  const out = [], seen = new Set();
+  for (const x of a.slice(0, FILES_CAP)) {
+    const r = cleanFileRow(x);
+    if (r && !seen.has(r.id)) { seen.add(r.id); out.push(r); }
+  }
+  return out;
+};
+const notThere = r => !r.ok && (r.status === 404 || !!(r.body && (r.body.error === 'not_found' || r.body.error === 'Not found')));
+/* أول قراءة بعد التحويل: بناخد صفوف Supabase مرة واحدة ونكتبها في Tigris.
+   بعد كده Supabase مش بيدخل مسار القراءة خالص. */
+async function filesFromSupabase() {
+  const r = await sb('/rest/v1/files?select=id,section,subject,type,title,size,created_at&order=created_at.desc&limit=' + FILES_CAP);
+  if (!r.ok) throw new Error('list_failed');
+  const list = cleanFileList(r.body.map(row => ({ id: row.id, section: row.section, subject: row.subject, type: row.type, title: row.title, size: row.size, date: row.created_at })));
+  if (!list) throw new Error('list_bad');
+  return list;
+}
+/* قراءة من غير الكاش: للتعديل، عشان مبنكتبش فوق قائمة قديمة */
+async function readFilesFresh() {
+  const r = await stGetJson(FILES_PATH);
+  if (r.ok) {
+    const list = cleanFileList(r.body);
+    if (!list) throw new Error('list_corrupt');
+    return list;
+  }
+  if (!notThere(r)) throw new Error('list_unreadable ' + r.status);
+  const list = await filesFromSupabase();
+  const w = await stPutJson(FILES_PATH, JSON.stringify(list));
+  if (!w.ok) throw new Error('list_write_failed');
+  return list;
+}
+
 async function listFiles() {
   if (!CLOUD) return localFiles;
   const hit = cacheGet('files');
   if (hit) return hit;
   if (netDown() && snapFiles) return snapFiles;
   try {
-    const r = await sb('/rest/v1/files?select=id,section,subject,type,title,size,created_at&order=created_at.desc&limit=2000');
-    if (!r.ok) throw new Error('list_failed');
-    const list = r.body.map(row => ({ id: row.id, section: row.section, subject: row.subject, type: row.type, title: row.title, size: row.size, date: row.created_at }));
+    const list = await readFilesFresh();
     snapFiles = list; saveSnap(snapPath('files.json'), list);
     markNetUp();
     return cacheSet('files', list);
@@ -804,10 +862,9 @@ async function listFiles() {
 
 async function getFile(id) {
   if (!CLOUD) return localFiles.find(f => f.id === id) || null;
-  if (netDown()) { const s0 = (snapFiles || []).find(x => x && x.id === id); if (s0) return s0; }
   try {
-    const r = await sb(`/rest/v1/files?id=eq.${encodeURIComponent(id)}&select=id,section,subject,type,title,size`);
-    if (r.ok && Array.isArray(r.body) && r.body[0]) return r.body[0];
+    const f = (await listFiles() || []).find(x => x && x.id === id);
+    if (f) return { id: f.id, section: f.section, subject: f.subject, type: f.type, title: f.title, size: f.size };
   } catch (e) { console.error('get_failed · بنقرا من اللقطة المحلية:', e.message); }
   const f = (snapFiles || cacheGet('files') || []).find(x => x && x.id === id);
   return f ? { id: f.id, section: f.section, subject: f.subject, type: f.type, title: f.title, size: f.size } : null;
@@ -821,10 +878,26 @@ async function putFile(f, buf) {
   }
   const up = await stPutBuf(objPath(f), buf, 'application/pdf', false);
   if (!up.ok) throw new Error('upload_failed ' + JSON.stringify(up.body));
-  const ins = await sb('/rest/v1/files', { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-    body: JSON.stringify([{ id: f.id, section: f.section, subject: f.subject, type: f.type, title: f.title, size: f.size }]) });
-  if (!ins.ok) { await stDel(objPath(f)); throw new Error('db_failed ' + JSON.stringify(ins.body)); }
+  const entry = cleanFileRow({ id: f.id, section: f.section, subject: f.subject, type: f.type, title: f.title, size: f.size, date: new Date().toISOString() });
+  if (!entry) { await stDel(objPath(f)); throw new Error('bad_meta'); }
+  try {
+    await withFiles(async () => {
+      const cur = await readFilesFresh();
+      const next = [entry, ...cur.filter(x => x.id !== entry.id)].slice(0, FILES_CAP);
+      const w = await stPutJson(FILES_PATH, JSON.stringify(next));
+      if (!w.ok) throw new Error('list_write_failed');
+      snapFiles = next; saveSnap(snapPath('files.json'), next);
+    });
+  } catch (e) {
+    await stDel(objPath(f));
+    throw new Error('list_failed ' + e.message);
+  }
   invalidateFiles();
+  /* نسخة تاريخية في Supabase: لو فشلت مش بنوقف الرفع، المصدر بقى Tigris */
+  try {
+    await sb('/rest/v1/files', { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+      body: JSON.stringify([{ id: entry.id, section: entry.section, subject: entry.subject, type: entry.type, title: entry.title, size: entry.size }]) });
+  } catch (e) { console.error('sb_mirror', e.message); }
 }
 
 async function delFile(f) {
@@ -834,7 +907,13 @@ async function delFile(f) {
     return;
   }
   await stDel(objPath(f));
-  await sb(`/rest/v1/files?id=eq.${encodeURIComponent(f.id)}`, { method: 'DELETE' });
+  await withFiles(async () => {
+    const cur = await readFilesFresh();
+    const next = cur.filter(x => x.id !== f.id);
+    const w = await stPutJson(FILES_PATH, JSON.stringify(next));
+    if (!w.ok) throw new Error('list_write_failed');
+    snapFiles = next; saveSnap(snapPath('files.json'), next);
+  });
   invalidateFiles();
 }
 
