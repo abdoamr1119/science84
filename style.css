@@ -787,3 +787,16 @@ body:has(#admin) .fab,body:has(.usheet) .fab,body:has(.sheetwrap.on) .fab,body:h
 .sbprev .lbl{font-size:.72rem;font-weight:700;color:var(--muted);margin:0 0 8px}
 .sbprev .sec{pointer-events:none;margin:0}
 .sbprev .sec .ic{background:color-mix(in srgb,var(--c) 12%,var(--card));color:var(--c)}
+
+/* ===== حالة التحميل: ذرة الموقع ===== */
+.ldwrap{margin:20px 14px 46px}
+.ldcard{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:26px 18px 24px;text-align:center}
+.ldatom{display:block;margin:0 auto;color:var(--deep)}
+.ldatom .elec{fill:#1f9d6b}
+.ldmsg{margin:14px 0 0;font-size:1rem;font-weight:600;color:var(--ink)}
+.ldcard .btn.pri{margin-top:16px;padding:9px 26px;border-radius:99px;font-weight:600;font-size:.92rem}
+html[data-theme="dark"] .ldatom{color:#9fd3e0}
+html[data-theme="dark"] .ldatom .elec{fill:#5fe3c0}
+.ldatom .lde{offset-rotate:0deg;animation-name:ldmove;animation-timing-function:linear;animation-iteration-count:infinite}
+@keyframes ldmove{from{offset-distance:0%}to{offset-distance:100%}}
+@media(prefers-reduced-motion:reduce){.ldatom .lde{animation:none}}

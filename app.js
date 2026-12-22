@@ -532,10 +532,11 @@ function unlockSoon() {
 
 
 async function load() {
+  let ok = true;
   try {
     const [f, c] = await Promise.all([fetch('/api/files').then(r => r.json()), fetch('/api/config').then(r => r.json())]);
     files = Array.isArray(f) ? f : []; meta = c;
-  } catch { toast('مش قادر أحمّل الملفات'); }
+  } catch { ok = false; toast('مش قادر أحمّل الملفات'); }
   try {
     const s = await fetch('/api/site').then(r => r.json());
     if (s && !Array.isArray(s)) {
@@ -545,6 +546,7 @@ async function load() {
       if (Array.isArray(s.sections2)) meta.sections2 = s.sections2;
     }
   } catch {}
+  if (!ok && !files.length) return slowState();   /* لسه بتحاول: نسيب كارت التحميل والزرار */
   render();
 }
 
@@ -557,6 +559,7 @@ function fileRow(f) {
 }
 
 function render() {
+  clearTimeout(ldTimer);
   clearInterval(tick);
   syncFav();
   notiSync();
@@ -614,11 +617,53 @@ function favoritesView() {
   bindCommon();
 }
 
-function homeView(sem) {
-  sem = sem === 's2' ? 's2' : 's1';
-  const two = sem === 's2';
+/* ===== حالة التحميل: ذرة الموقع ===== */
+let ldTimer = null;
+const LD_SLOW = 'السيرفر بطيء شوية، لسه بنحاول';
+const LD_FIRST = 'ثواني بنجهز الملفات';
+function atomLoading() {
+  const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const E = 'M 23,75 a 52,20 0 1,0 104,0 a 52,20 0 1,0 -104,0';
+  const spins = [{ r: 0, dur: '9s', delay: '0s', t: 0.6 }, { r: 60, dur: '9s', delay: '-3s', t: 2.7 }, { r: 120, dur: '9s', delay: '-6s', t: 4.8 }];
+  let out = '<svg class="ldatom" viewBox="0 0 150 150" width="132" height="132" fill="none" aria-hidden="true">';
+  spins.forEach(o => { out += '<ellipse cx="75" cy="75" rx="52" ry="20" transform="rotate(' + o.r + ' 75 75)" stroke="currentColor" stroke-width="1.9" opacity=".45"/>'; });
+  out += '<circle cx="70" cy="75" r="5.4" fill="currentColor"/><circle cx="80" cy="75" r="5.4" class="elec"/>';
+  spins.forEach(o => {
+    out += '<g transform="rotate(' + o.r + ' 75 75)">';
+    if (calm) {
+      const x = 75 + 52 * Math.cos(o.t), y = 75 + 20 * Math.sin(o.t);
+      out += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="5" class="elec"/>';
+    } else {
+      out += '<circle r="5" class="elec lde" style="offset-path:path(&quot;' + E + '&quot;);animation-duration:' + o.dur + ';animation-delay:' + o.delay + '"/>';
+    }
+    out += '</g>';
+  });
+  return out + '</svg>';
+}
+function loadingCard() {
+  return '<div class="ldwrap"><div class="ldcard" role="status" aria-live="polite">' + atomLoading() +
+    '<p class="ldmsg">' + LD_FIRST + '</p>' +
+    '<button class="btn pri ldretry" type="button" hidden>جرب تاني</button></div></div>';
+}
+function slowState() {
+  const m = document.querySelector('.ldcard .ldmsg');
+  if (!m) return;
+  if (m.textContent !== LD_SLOW) m.textContent = LD_SLOW;
+  const b = document.querySelector('.ldretry');
+  if (b) b.hidden = false;
+}
+function loadingView() {
+  clearInterval(tick);
   app.style.setProperty('--c', '#0b3b4f');
-  app.innerHTML = `<div class="hero"><div class="hero-sci" aria-hidden="true"><svg class="atom" viewBox="0 0 150 150" width="150" height="150" fill="none" stroke="currentColor" stroke-width="2">
+  app.innerHTML = HERO_HTML + loadingCard();
+  const b = app.querySelector('.ldretry');
+  if (b) b.onclick = () => { clearTimeout(ldTimer); loadingView(); load(); };
+  clearTimeout(ldTimer);
+  ldTimer = setTimeout(slowState, 5000);
+}
+
+/* الهيرو ثابت: بنستخدمه في الرئيسية وفي حالة التحميل */
+const HERO_HTML = `<div class="hero"><div class="hero-sci" aria-hidden="true"><svg class="atom" viewBox="0 0 150 150" width="150" height="150" fill="none" stroke="currentColor" stroke-width="2">
       <g><ellipse cx="75.0" cy="75.0" rx="66.0" ry="25.500000000000004" transform="rotate(0 75.0 75.0)"/><ellipse cx="75.0" cy="75.0" rx="66.0" ry="25.500000000000004" transform="rotate(60 75.0 75.0)"/><ellipse cx="75.0" cy="75.0" rx="66.0" ry="25.500000000000004" transform="rotate(120 75.0 75.0)"/></g><circle cx="75.0" cy="75.0" r="5" fill="currentColor" stroke="none"/>
       <g class="spin" style="transform-origin:75.0px 75.0px;animation-duration:6s;animation-delay:-0s">
           <circle cx="141.0" cy="75.0" r="4.6" fill="currentColor" stroke="none"/></g><g class="spin" style="transform-origin:75.0px 75.0px;animation-duration:4s;animation-delay:-1s">
@@ -629,7 +674,13 @@ function homeView(sem) {
       <polygon points="48.0,9.6 81.3,28.8 81.3,67.2 48.0,86.4 14.7,67.2 14.7,28.8"/><circle cx="48.0" cy="48.0" r="21.504000000000005"/><circle cx="48.0" cy="9.6" r="4" fill="currentColor" stroke="none"/><circle cx="81.3" cy="28.8" r="4" fill="currentColor" stroke="none"/><circle cx="81.3" cy="67.2" r="4" fill="currentColor" stroke="none"/><circle cx="48.0" cy="86.4" r="4" fill="currentColor" stroke="none"/><circle cx="14.7" cy="67.2" r="4" fill="currentColor" stroke="none"/><circle cx="14.7" cy="28.8" r="4" fill="currentColor" stroke="none"/></svg><svg class="flask" viewBox="0 0 96 126" width="64" height="84" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
       <path d="M34 8h28M38 8v34L18 100a10 10 0 0 0 9 15h42a10 10 0 0 0 9-15L58 42V8"/>
       <path d="M27 86h42"/>
-      <g class="bub"><circle cx="41" cy="70" r="3.4"/><circle cx="52" cy="62" r="2.6"/><circle cx="47" cy="78" r="2"/></g></svg></div><h1>أهلاً بدفعة 84</h1><p>كل المحاضرات والسكاشن والامتحانات في مكان واحد. اختار قسمك، وبعدين المادة.</p></div>
+      <g class="bub"><circle cx="41" cy="70" r="3.4"/><circle cx="52" cy="62" r="2.6"/><circle cx="47" cy="78" r="2"/></g></svg></div><h1>أهلاً بدفعة 84</h1><p>كل المحاضرات والسكاشن والامتحانات في مكان واحد. اختار قسمك، وبعدين المادة.</p></div>`;
+
+function homeView(sem) {
+  sem = sem === 's2' ? 's2' : 's1';
+  const two = sem === 's2';
+  app.style.setProperty('--c', '#0b3b4f');
+  app.innerHTML = HERO_HTML + `
   ${semSwitch(sem)}
   <div class="grid">${secList(sem).map(s => {
     const n = files.filter(f => f.section === s.id && semOfSub(s.id, f.subject) === sem).length;
@@ -1574,6 +1625,7 @@ async function saveSubLinks(m) {
 
 $('#q').oninput = e => { query = e.target.value.trim().toLowerCase(); render(); };
 addEventListener('hashchange', () => { filter = 'all'; render(); scrollTo(0, 0); });
+loadingView();
 load();
 
 /* ===== الوضع الليلي (الزرار جنب الشعار) ===== */
