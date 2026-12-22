@@ -659,7 +659,7 @@ function loadingView() {
   const b = app.querySelector('.ldretry');
   if (b) b.onclick = () => { clearTimeout(ldTimer); loadingView(); load(); };
   clearTimeout(ldTimer);
-  ldTimer = setTimeout(slowState, 5000);
+  ldTimer = setTimeout(slowState, 10000);
 }
 
 /* الهيرو ثابت: بنستخدمه في الرئيسية وفي حالة التحميل */
