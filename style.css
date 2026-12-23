@@ -800,3 +800,15 @@ html[data-theme="dark"] .ldatom .elec{fill:#5fe3c0}
 .ldatom .lde{offset-rotate:0deg;animation-name:ldmove;animation-timing-function:linear;animation-iteration-count:infinite}
 @keyframes ldmove{from{offset-distance:0%}to{offset-distance:100%}}
 @media(prefers-reduced-motion:reduce){.ldatom .lde{animation:none}}
+
+/* ===== زرار واتساب العائم ===== */
+.wa-fab{position:fixed;right:16px;bottom:18px;z-index:15;width:56px;height:56px;border-radius:50%;
+  display:grid;place-items:center;background:#0b3b4f;box-shadow:0 8px 22px #0b2a3859;text-decoration:none;
+  -webkit-tap-highlight-color:transparent;transition:transform .15s,filter .15s}
+.wa-fab svg{width:31px;height:31px;fill:#25d366;display:block}
+.wa-fab:hover{transform:translateY(-1px);filter:brightness(1.1)}
+.wa-fab:active{transform:none}
+.wa-fab:focus-visible{outline:3px solid #5fe3c0;outline-offset:3px}
+html[data-theme="dark"] .wa-fab{background:#5fe3c0;box-shadow:0 8px 22px #00000080}
+html[data-theme="dark"] .wa-fab svg{fill:#062430}
+@media(max-width:560px){footer{padding-bottom:84px}}
