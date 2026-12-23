@@ -177,7 +177,8 @@ function cleanHidden(src) {
 /* ===== أقسام مضافة من تاب الأقسام =====
    الأقسام الأصلية ثابتة في SECTIONS، والمضافة بتتحفظ في المستند: secs = {s1:[],s2:[]}
    و secmeta تعديلات على أي قسم (أصلي أو مضاف): الاسم والوصف والأيقونة واللون. */
-const SEC_ICONS = ['flask','atom','dna','microscope','telescope','magnet','planet','beaker','testtube','pipette','scale','book','openbook','notebook','bookmark','cap','library','heart','pulse','pill','stetho','palette','music','camera','film','brush','globe','star','chart','gear','bulb','building','rocket','layers','pin','calc'];
+/* نفس مجموعة أيقونات الأقسام اللي في app.js (32 أيقونة) + أيقونات قديمة محفوظة قبل كده، عشان أي أيقونة يختارها المسؤول تتحفظ زي ما هي */
+const SEC_ICONS = ['flask','molecule','beaker','testtube','balance','microbe','dna','cell','plant','animal','insect','fish','atom','magnet','wave','radiation','strata','crystal','fossil','volcano','globe','drop','sigma','curve','chart','code','chip','book','cap','library','gear','building','microscope','telescope','planet','pipette','scale','openbook','notebook','bookmark','heart','pulse','pill','stetho','palette','music','camera','film','brush','star','bulb','rocket','layers','pin','calc'];
 const secCode = v => { const x = String(v == null ? '' : v).trim().toLowerCase(); return /^[a-z0-9][a-z0-9-]{1,39}$/.test(x) ? x : ''; };
 const cleanColor = v => { const x = String(v == null ? '' : v).trim(); return /^#[0-9a-f]{6}$/i.test(x) ? x.toLowerCase() : ''; };
 function cleanSecs(src) {
