@@ -2,6 +2,7 @@
 // التخزين: Supabase (سحابي دائم). السيرفر بيرفض يشتغل من غير SUPABASE_URL + SUPABASE_KEY
 // إلا لو اتحدد ALLOW_LOCAL_STORAGE=1 (للتشغيل المحلي بس).
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
+const { Readable } = require('stream');
 
 const PORT = process.env.PORT || 3000;
 const CODE = process.env.UPLOAD_CODE || ''; // لو اتحدد: الرفع والحذف يحتاجوا الكود ده
@@ -10,6 +11,20 @@ const SB_KEY = process.env.SUPABASE_KEY || '';
 const BUCKET = process.env.SUPABASE_BUCKET || 'files';
 const CLOUD = !!(SB_URL && SB_KEY);
 const MAX = 50 * 1024 * 1024;
+
+// ===== التخزين: Tigris (S3 متوافق) أو Supabase Storage =====
+// لو TIGRIS_BUCKET + TIGRIS_KEY_ID + TIGRIS_SECRET متظبطين، كل الكائنات (ملفات PDF ومحتوى الصفحة
+// والمرفقات) بتتخزن في Tigris بنفس المفاتيح بالظبط. Supabase بيفضل للفهرس (جدول files) وباقي الخدمات.
+const TIGRIS = {
+  bucket: process.env.TIGRIS_BUCKET || '',
+  keyId: process.env.TIGRIS_KEY_ID || '',
+  secret: process.env.TIGRIS_SECRET || '',
+  endpoint: process.env.TIGRIS_ENDPOINT || 'https://t3.storage.dev',
+  region: process.env.TIGRIS_REGION || 'auto',
+  style: process.env.TIGRIS_STYLE || 'virtual',
+};
+const S3ON = !!(TIGRIS.bucket && TIGRIS.keyId && TIGRIS.secret);
+const s3 = S3ON ? require('./s3.js').makeClient(TIGRIS) : null;
 
 // ===== مرفقات الإعلانات: صورة واحدة وصوت واحد لكل إعلان =====
 // الصورة لحد 5 ميجا (JPG أو PNG) والتسجيل لحد 2 ميجا (MP3 أو M4A).
@@ -358,7 +373,7 @@ async function readSite() {
   if (hit) return hit;
   if (netDown() && snapSite) return snapSite;
   try {
-    const r = await sb('/storage/v1/object/' + BUCKET + '/' + SITE_PATH + '?cb=' + Date.now());
+    const r = await stGetJson(SITE_PATH);
     if (r.ok && r.body && typeof r.body === 'object') {
       const data = cleanSite(r.body);
       snapSite = data; saveSnap(snapPath('site.json'), data);
@@ -378,7 +393,7 @@ async function writeSite(data) {
     invalidateSite();
     return;
   }
-  const up = await sb('/storage/v1/object/' + BUCKET + '/' + SITE_PATH, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-upsert': 'true', 'cache-control': 'max-age=0, no-store' }, body });
+  const up = await stPutJson(SITE_PATH, body);
   if (!up.ok) throw new Error('site_save_failed ' + JSON.stringify(up.body));
   invalidateSite();
 }
@@ -389,7 +404,7 @@ async function readSubs() {
   if (!CLOUD) {
     try { const a = JSON.parse(fs.readFileSync(path.join(DATA, 'push-subs.json'), 'utf8')); return Array.isArray(a) ? a : []; } catch { return []; }
   }
-  const r = await sb('/storage/v1/object/' + BUCKET + '/' + SUBS_PATH + '?cb=' + Date.now());
+  const r = await stGetJson(SUBS_PATH);
   return Array.isArray(r.body) ? r.body : [];
 }
 async function writeSubs(list) {
@@ -399,7 +414,7 @@ async function writeSubs(list) {
     fs.writeFileSync(path.join(DATA, 'push-subs.json'), body);
     return;
   }
-  const up = await sb('/storage/v1/object/' + BUCKET + '/' + SUBS_PATH, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-upsert': 'true', 'cache-control': 'max-age=0, no-store' }, body });
+  const up = await stPutJson(SUBS_PATH, body);
   if (!up.ok) throw new Error('subs_save_failed');
 }
 // ===== إحصائيات الزيارات: أرقام مجهولة بس، في نفس مكان تخزين المحتوى =====
@@ -408,10 +423,10 @@ async function writeSubs(list) {
 // العدّادات في الذاكرة وبتتحفظ على التخزين كل شوية، والقراءة بكود الرفع بس.
 const STATS_PATH = '_site/stats.json';
 const LOCAL_STATS = path.join(DATA, 'stats.json');
-const STATS_KEEP = 95;          // آخر 95 يوم وبس، والباقي بيتشال
+const STATS_KEEP = 365;         // آخر 365 يوم وبس، والباقي بيتشال
 const STATS_DEV_CAP = 6000;     // أقصى عدد بصمات أجهزة بنحفظها في اليوم الواحد
 const STATS_TZ = 'Africa/Cairo';
-const STATS_FLUSH_MS = 6000;
+const STATS_FLUSH_MS = 60000;
 
 let stats = null, statsLoad = null, statsDirty = false, statsTimer = null, statsBusy = false, statsNoWrite = false;
 const hitSeen = new Map();
@@ -456,7 +471,7 @@ async function readStatsFile() {
     try { return { ok: true, data: cleanStats(JSON.parse(fs.readFileSync(LOCAL_STATS, 'utf8'))) }; }
     catch (e) { return { ok: e.code === 'ENOENT', data: null }; }
   }
-  const r = await sb('/storage/v1/object/' + BUCKET + '/' + STATS_PATH + '?cb=' + Date.now());
+  const r = await stGetJson(STATS_PATH);
   if (r.ok && r.body && typeof r.body === 'object') return { ok: true, data: cleanStats(r.body) };
   const missing = r.status === 404 || !!(r.body && (r.body.error === 'not_found' || r.body.error === 'Not found'));
   return { ok: missing, data: null };
@@ -464,7 +479,7 @@ async function readStatsFile() {
 async function writeStatsFile(o) {
   const body = JSON.stringify(o);
   if (!CLOUD) { fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(LOCAL_STATS, body); return; }
-  const up = await sb('/storage/v1/object/' + BUCKET + '/' + STATS_PATH, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-upsert': 'true', 'cache-control': 'max-age=0, no-store' }, body });
+  const up = await stPutJson(STATS_PATH, body);
   if (!up.ok) throw new Error('stats_save_failed ' + JSON.stringify(up.body));
 }
 /* لو مقدرناش نقرا الأرقام القديمة من التخزين، بنوقف التسجيل في التشغيل ده
@@ -541,8 +556,13 @@ function dayKeysBack(n, base) {
   }
   return out;
 }
-function aggregate(days, n) {
-  const keys = dayKeysBack(n), devs = new Set();
+/* تاريخ يوم محدد → وقت ثابت نص النهار UTC، عشان dayKeysBack تحسب أيام القاهرة صح */
+function dayStamp(k) {
+  const t = Date.parse(k + 'T12:00:00Z');
+  return isNaN(t) ? Date.now() : t;
+}
+function aggregate(days, keys) {
+  const devs = new Set();
   const sec = {}, fil = {};
   let visits = 0, fileOpens = 0;
   for (const k of keys) {
@@ -597,12 +617,14 @@ async function getVapid() {
     vapidCache = obj;
     return obj;
   }
-  const got = await sb('/storage/v1/object/' + PRIV_BUCKET + '/vapid.json?cb=' + Date.now());
+  const got = S3ON ? await stGetJson(PRIV_BUCKET + '/vapid.json')
+                   : await sb('/storage/v1/object/' + PRIV_BUCKET + '/vapid.json?cb=' + Date.now());
   if (got.ok && got.body && typeof got.body === 'object' && got.body.privateKey && got.body.publicKey) { vapidCache = got.body; return got.body; }
-  if (!(await ensurePrivateBucket())) throw new Error('vapid_bucket_failed');
+  if (!S3ON && !(await ensurePrivateBucket())) throw new Error('vapid_bucket_failed');
   const k = wp.generateKeys();
   const obj = { publicKey: k.publicKey, privateKey: k.privateKey, subject: VAPID_SUBJECT, at: new Date().toISOString() };
-  const up = await sb('/storage/v1/object/' + PRIV_BUCKET + '/vapid.json', { method: 'POST',
+  const up = S3ON ? await stPutJson(PRIV_BUCKET + '/vapid.json', JSON.stringify(obj))
+                  : await sb('/storage/v1/object/' + PRIV_BUCKET + '/vapid.json', { method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-upsert': 'true', 'cache-control': 'max-age=0, no-store' },
     body: JSON.stringify(obj) });
   if (!up.ok) throw new Error('vapid_save_failed ' + JSON.stringify(up.body));
@@ -642,6 +664,41 @@ async function sb(p, opts = {}) {
   return { ok: r.ok, status: r.status, body };
 }
 
+// ===== طبقة تخزين واحدة للكائنات (Tigris أو Supabase) =====
+// نفس أسماء المفاتيح بالظبط في الحالتين، فمسارات الملفات ما بتتغيرش.
+const stGetJson = async key => {
+  if (!S3ON) return sb('/storage/v1/object/' + BUCKET + '/' + key + '?cb=' + Date.now());
+  const r = await s3.get(key);
+  if (!r.ok) return { ok: false, status: r.status, body: null };
+  try { return { ok: true, status: 200, body: JSON.parse(r.buf.toString('utf8')) }; }
+  catch (e) { return { ok: false, status: 200, body: null }; }
+};
+const stPutJson = async (key, body) => {
+  if (!S3ON) return sb('/storage/v1/object/' + BUCKET + '/' + key, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-upsert': 'true', 'cache-control': 'max-age=0, no-store' }, body });
+  return s3.put(key, Buffer.from(body), 'application/json');
+};
+const stPutBuf = async (key, buf, type, upsert) => {
+  if (!S3ON) return sb('/storage/v1/object/' + BUCKET + '/' + key, { method: 'POST', headers: { 'Content-Type': type, 'x-upsert': upsert ? 'true' : 'false', 'cache-control': 'public, max-age=31536000' }, body: buf });
+  if (!upsert) { const h = await s3.head(key); if (h.ok) return { ok: false, status: 409, body: { error: 'exists' } }; }
+  return s3.put(key, buf, type);
+};
+const stDel = async key => {
+  if (!S3ON) return sb('/storage/v1/object/' + BUCKET + '/' + key, { method: 'DELETE' });
+  return s3.del(key);
+};
+// مصدر بايتات الملف: Tigris بطلب موقّع من السيرفر، أو لينك Supabase العام
+async function openFileStream(f) {
+  if (S3ON) {
+    const r = await s3.getStream(objPath(f));
+    if (!r.ok) throw new Error('upstream ' + r.status);
+    return { body: Readable.fromWeb(r.body), len: r.size || 0 };
+  }
+  const url = `${SB_URL}/storage/v1/object/public/${BUCKET}/${objPath(f)}`;
+  const r = await fetch(url, { signal: AbortSignal.timeout(30000) });
+  if (!r.ok || !r.body) throw new Error('upstream ' + r.status);
+  return { body: Readable.fromWeb(r.body), len: Number(r.headers.get('content-length') || 0) };
+}
+
 const objPath = f => `${f.section}/${f.subject}/${f.id}.pdf`;
 
 // ===== تخزين مرفقات الإعلانات (نفس بكت الموقع، تحت _site/media) =====
@@ -675,13 +732,13 @@ async function putMedia(name, buf, mime) {
     fs.writeFileSync(path.join(LOCAL_UP, name), buf);
     return;
   }
-  const up = await sb(`/storage/v1/object/${BUCKET}/${mediaObj(name)}`, { method: 'POST', headers: { 'Content-Type': mime, 'x-upsert': 'true', 'cache-control': 'public, max-age=31536000' }, body: buf });
+  const up = await stPutBuf(mediaObj(name), buf, mime, true);
   if (!up.ok) throw new Error('media_save_failed ' + JSON.stringify(up.body));
 }
 async function delMedia(name) {
   if (!MEDIA_RE.test(String(name || ''))) return;
   if (!CLOUD) { try { fs.unlinkSync(path.join(LOCAL_UP, name)); } catch (e) {} return; }
-  await sb(`/storage/v1/object/${BUCKET}/${mediaObj(name)}`, { method: 'DELETE' });
+  await stDel(mediaObj(name));
 }
 
 // ===== كاش قصير في الذاكرة =====
@@ -718,11 +775,72 @@ function saveSnap(p, v) {
     snapLast.set(p, body);
   } catch (e) { console.error('snap_save', e.message); }
 }
-const publicUrl = f => `${SB_URL}/storage/v1/object/public/${BUCKET}/${objPath(f)}`;
+/* بكت Tigris خاص: مفيش لينك عام للملفات، كل التحميل بيمر على السيرفر الموقّع */
+const publicUrl = f => S3ON ? '' : `${SB_URL}/storage/v1/object/public/${BUCKET}/${objPath(f)}`;
 let snapFiles = (() => { const a = readSnap(snapPath('files.json')) || readSnap(path.join(SNAP_SEED, 'files.json')); return Array.isArray(a) ? a : null; })();
 let snapSite = (() => { const x = readSnap(snapPath('site.json')) || readSnap(path.join(SNAP_SEED, 'site.json')); return x && typeof x === 'object' ? cleanSite(x) : null; })();
 /* تحديث اللقطة كل 10 دقايق وقت ما الشبكة شغالة */
 setInterval(() => { invalidateFiles(); invalidateSite(); listFiles().catch(() => {}); readSite().catch(() => {}); }, 10 * 60 * 1000).unref();
+
+/* ===== قائمة الملفات بقت في Tigris جنب محتوى الصفحة =====
+   قبل كده كانت بتتقرا من جدول Supabase مع كل فتح صفحة (egress من Supabase).
+   دلوقتي المصدر الوحيد للقراءة هو _site/files.json في نفس بكت المحتوى،
+   وجدول Supabase بيفضل زي ما هو: نسخة تاريخية بنسجّل فيها الرفع، ومصدر
+   أول مرة بس لو الملف لسه مش موجود في Tigris. */
+const FILES_PATH = '_site/files.json';
+const FILES_CAP = 2000;
+let filesWrite = Promise.resolve();
+const withFiles = fn => { const p = filesWrite.then(fn, fn); filesWrite = p.catch(() => {}); return p; };
+
+/* نفس شكل الصف اللي كان جاي من Supabase بالظبط: id · section · subject · type · title · size · date */
+const cleanFileRow = x => {
+  if (!x || typeof x !== 'object') return null;
+  const id = String(x.id || '').toLowerCase();
+  if (!/^[a-f0-9]{6,32}$/.test(id)) return null;
+  const section = String(x.section || '').slice(0, 40);
+  const subject = String(x.subject || '').slice(0, 80);
+  if (!section || !subject) return null;
+  return {
+    id, section, subject,
+    type: String(x.type || 'other').slice(0, 20),
+    title: String(x.title || '').slice(0, 300),
+    size: Math.max(0, Math.round(Number(x.size) || 0)),
+    date: String(x.date || '').slice(0, 40)
+  };
+};
+const cleanFileList = a => {
+  if (!Array.isArray(a)) return null;
+  const out = [], seen = new Set();
+  for (const x of a.slice(0, FILES_CAP)) {
+    const r = cleanFileRow(x);
+    if (r && !seen.has(r.id)) { seen.add(r.id); out.push(r); }
+  }
+  return out;
+};
+const notThere = r => !r.ok && (r.status === 404 || !!(r.body && (r.body.error === 'not_found' || r.body.error === 'Not found')));
+/* أول قراءة بعد التحويل: بناخد صفوف Supabase مرة واحدة ونكتبها في Tigris.
+   بعد كده Supabase مش بيدخل مسار القراءة خالص. */
+async function filesFromSupabase() {
+  const r = await sb('/rest/v1/files?select=id,section,subject,type,title,size,created_at&order=created_at.desc&limit=' + FILES_CAP);
+  if (!r.ok) throw new Error('list_failed');
+  const list = cleanFileList(r.body.map(row => ({ id: row.id, section: row.section, subject: row.subject, type: row.type, title: row.title, size: row.size, date: row.created_at })));
+  if (!list) throw new Error('list_bad');
+  return list;
+}
+/* قراءة من غير الكاش: للتعديل، عشان مبنكتبش فوق قائمة قديمة */
+async function readFilesFresh() {
+  const r = await stGetJson(FILES_PATH);
+  if (r.ok) {
+    const list = cleanFileList(r.body);
+    if (!list) throw new Error('list_corrupt');
+    return list;
+  }
+  if (!notThere(r)) throw new Error('list_unreadable ' + r.status);
+  const list = await filesFromSupabase();
+  const w = await stPutJson(FILES_PATH, JSON.stringify(list));
+  if (!w.ok) throw new Error('list_write_failed');
+  return list;
+}
 
 async function listFiles() {
   if (!CLOUD) return localFiles;
@@ -730,9 +848,7 @@ async function listFiles() {
   if (hit) return hit;
   if (netDown() && snapFiles) return snapFiles;
   try {
-    const r = await sb('/rest/v1/files?select=id,section,subject,type,title,size,created_at&order=created_at.desc&limit=2000');
-    if (!r.ok) throw new Error('list_failed');
-    const list = r.body.map(row => ({ id: row.id, section: row.section, subject: row.subject, type: row.type, title: row.title, size: row.size, date: row.created_at }));
+    const list = await readFilesFresh();
     snapFiles = list; saveSnap(snapPath('files.json'), list);
     markNetUp();
     return cacheSet('files', list);
@@ -746,10 +862,9 @@ async function listFiles() {
 
 async function getFile(id) {
   if (!CLOUD) return localFiles.find(f => f.id === id) || null;
-  if (netDown()) { const s0 = (snapFiles || []).find(x => x && x.id === id); if (s0) return s0; }
   try {
-    const r = await sb(`/rest/v1/files?id=eq.${encodeURIComponent(id)}&select=id,section,subject,type,title,size`);
-    if (r.ok && Array.isArray(r.body) && r.body[0]) return r.body[0];
+    const f = (await listFiles() || []).find(x => x && x.id === id);
+    if (f) return { id: f.id, section: f.section, subject: f.subject, type: f.type, title: f.title, size: f.size };
   } catch (e) { console.error('get_failed · بنقرا من اللقطة المحلية:', e.message); }
   const f = (snapFiles || cacheGet('files') || []).find(x => x && x.id === id);
   return f ? { id: f.id, section: f.section, subject: f.subject, type: f.type, title: f.title, size: f.size } : null;
@@ -761,12 +876,28 @@ async function putFile(f, buf) {
     localFiles.unshift(f); saveLocal();
     return;
   }
-  const up = await sb(`/storage/v1/object/${BUCKET}/${objPath(f)}`, { method: 'POST', headers: { 'Content-Type': 'application/pdf', 'x-upsert': 'false' }, body: buf });
+  const up = await stPutBuf(objPath(f), buf, 'application/pdf', false);
   if (!up.ok) throw new Error('upload_failed ' + JSON.stringify(up.body));
-  const ins = await sb('/rest/v1/files', { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-    body: JSON.stringify([{ id: f.id, section: f.section, subject: f.subject, type: f.type, title: f.title, size: f.size }]) });
-  if (!ins.ok) { await sb(`/storage/v1/object/${BUCKET}/${objPath(f)}`, { method: 'DELETE' }); throw new Error('db_failed ' + JSON.stringify(ins.body)); }
+  const entry = cleanFileRow({ id: f.id, section: f.section, subject: f.subject, type: f.type, title: f.title, size: f.size, date: new Date().toISOString() });
+  if (!entry) { await stDel(objPath(f)); throw new Error('bad_meta'); }
+  try {
+    await withFiles(async () => {
+      const cur = await readFilesFresh();
+      const next = [entry, ...cur.filter(x => x.id !== entry.id)].slice(0, FILES_CAP);
+      const w = await stPutJson(FILES_PATH, JSON.stringify(next));
+      if (!w.ok) throw new Error('list_write_failed');
+      snapFiles = next; saveSnap(snapPath('files.json'), next);
+    });
+  } catch (e) {
+    await stDel(objPath(f));
+    throw new Error('list_failed ' + e.message);
+  }
   invalidateFiles();
+  /* نسخة تاريخية في Supabase: لو فشلت مش بنوقف الرفع، المصدر بقى Tigris */
+  try {
+    await sb('/rest/v1/files', { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+      body: JSON.stringify([{ id: entry.id, section: entry.section, subject: entry.subject, type: entry.type, title: entry.title, size: entry.size }]) });
+  } catch (e) { console.error('sb_mirror', e.message); }
 }
 
 async function delFile(f) {
@@ -775,16 +906,27 @@ async function delFile(f) {
     localFiles = localFiles.filter(x => x.id !== f.id); saveLocal();
     return;
   }
-  await sb(`/storage/v1/object/${BUCKET}/${objPath(f)}`, { method: 'DELETE' });
-  await sb(`/rest/v1/files?id=eq.${encodeURIComponent(f.id)}`, { method: 'DELETE' });
+  await stDel(objPath(f));
+  await withFiles(async () => {
+    const cur = await readFilesFresh();
+    const next = cur.filter(x => x.id !== f.id);
+    const w = await stPutJson(FILES_PATH, JSON.stringify(next));
+    if (!w.ok) throw new Error('list_write_failed');
+    snapFiles = next; saveSnap(snapPath('files.json'), next);
+  });
   invalidateFiles();
+  /* نفس الجدول القديم في Supabase: بنشيل الصف كمان عشان الملف مايسيبش أثر في أي مكان.
+     لو فشل مش بنوقف الحذف، المصدر بقى Tigris. */
+  try {
+    const r = await sb('/rest/v1/files?id=eq.' + encodeURIComponent(f.id), { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+    if (!r.ok) console.error('sb_mirror_del', r.status);
+  } catch (e) { console.error('sb_mirror_del', e.message); }
 }
 
 // ===== كاش الملفات: بنقدّم الملف من الكونتاينر بدل ما نطلب نفس البايتات من Supabase كل مرة =====
 // الهدف: تقليل الـegress من Supabase. أول تحميل لملف بييجي من Supabase ويتحفظ هنا،
 // والتحميلات اللي بعده بتتقدم من الكونتاينر (صفر egress على Supabase).
 // لو الشبكة الخارجة واقعة، بنحوّل الطالب على لينك Supabase العام على طول (المتصفح بيجيبها بنفسه).
-const { Readable } = require('stream');
 const FCACHE_MB = Math.max(0, parseInt(process.env.FILE_CACHE_MB || '200', 10));
 const FCACHE_DIR = path.join(DATA, 'fcache');
 const FCACHE_MAX = FCACHE_MB * 1024 * 1024;
@@ -843,13 +985,11 @@ function fcacheSend(req, res, f, download) {
   return true;
 }
 async function fcacheFetch(res, f, download) {
-  const url = `${SB_URL}/storage/v1/object/public/${BUCKET}/${objPath(f)}`;
-  const r = await fetch(url, { signal: AbortSignal.timeout(30000) });
-  if (!r.ok || !r.body) throw new Error('upstream ' + r.status);
-  const len = Number(r.headers.get('content-length') || 0);
+  const src = await openFileStream(f);
+  const len = src.len;
   const canCache = FCACHE_MB > 0 && (!len || (FCACHE_FILE_MAX && len <= FCACHE_FILE_MAX));
   res.writeHead(200, fileHeaders(f, download, len || 0));
-  const body = Readable.fromWeb(r.body);
+  const body = src.body;
   let out = null, tmp = '';
   if (canCache) {
     try { fs.mkdirSync(FCACHE_DIR, { recursive: true }); tmp = path.join(FCACHE_DIR, f.id + '.tmp'); out = fs.createWriteStream(tmp); } catch { out = null; }
@@ -875,6 +1015,17 @@ async function fcacheFetch(res, f, download) {
 }
 
 function sendFile(req, res, f, download) {
+  if (S3ON) {
+    if (fcacheSend(req, res, f, download)) return;                 /* من الكونتاينر: صفر egress */
+    fcacheFetch(res, f, download).catch(e => {
+      const netErr = e.name === 'TypeError' || /timeout|abort|fetch failed|ECONN|ENOTFOUND|EAI_AGAIN/i.test(String(e.message));
+      if (netErr) markNetDown();
+      console.error('file_fetch · فشل التحميل من Tigris:', e.message);
+      if (!res.headersSent) { res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': '30' }); res.end('الملف مش متاح دلوقتي، جرّب تاني بعد شوية'); }
+      else if (!res.writableEnded) res.end();
+    });
+    return;
+  }
   if (CLOUD) {
     if (fcacheSend(req, res, f, download)) return;                 /* من الكونتاينر: صفر egress */
     if (netDown()) return redirectPublic(res, f, download);        /* الشبكة واقعة: المتصفح يجيبها بنفسه */
@@ -958,19 +1109,24 @@ async function handle(req, res) {
   if (p === '/api/stats' && req.method === 'GET') {
     if (!authed(req)) return json(res, 401, { error: 'الكود غلط' });
     const r = url.searchParams.get('range') || '7';
+    const isDay = r === 'day';
+    const day = (url.searchParams.get('d') || '').trim();
+    if (isDay && !/^\d{4}-\d{2}-\d{2}$/.test(day)) return json(res, 400, { error: 'التاريخ غلط' });
     const n = r === 'today' ? 1 : r === '30' ? 30 : 7;
+    const week = dayKeysBack(7, isDay ? dayStamp(day) : null);
     try { await ensureStats(); } catch (e) { console.error('stats', e.message); }
-    if (!stats) return json(res, 200, { range: r, days: n, at: new Date().toISOString(), total: { visits: 0, devices: 0, files: 0 }, week: dayKeysBack(7).map(d => ({ d, n: 0 })), sections: [], files: [], firstDay: null, empty: true });
-    const a = aggregate(stats.days, n);
+    if (!stats) return json(res, 200, { range: r, day: isDay ? day : null, days: isDay ? 1 : n, at: new Date().toISOString(), total: { visits: 0, devices: 0, files: 0 }, week: week.map(d => ({ d, n: 0 })), sections: [], files: [], firstDay: null, empty: true });
+    const a = aggregate(stats.days, isDay ? [day] : dayKeysBack(n));
     let list = [];
     try { list = await listFiles(); } catch (e) {}
     const byId = new Map((list || []).map(f => [f.id, f]));
     return json(res, 200, {
       range: r,
-      days: n,
+      day: isDay ? day : null,
+      days: isDay ? 1 : n,
       at: new Date().toISOString(),
       total: { visits: a.visits, devices: a.devices, files: a.fileOpens },
-      week: dayKeysBack(7).map(d => ({ d, n: (stats.days[d] || {}).v || 0 })),
+      week: week.map(d => ({ d, n: (stats.days[d] || {}).v || 0 })),
       sections: a.sections,
       files: a.files.map(x => {
         const f = byId.get(x.id);
@@ -1241,6 +1397,15 @@ async function handle(req, res) {
   /* المرفقات بتتقدّم من نفس السيرفر: في السحابة تحويل لمكان التخزين، ومحليًا من القرص */
   const mm = p.match(/^\/m\/([A-Za-z0-9]+\.(jpg|png|mp3|m4a))$/);
   if (mm) {
+    if (S3ON) {
+      const type = { jpg: 'image/jpeg', png: 'image/png', mp3: 'audio/mpeg', m4a: 'audio/mp4' }[mm[2]] || 'application/octet-stream';
+      try {
+        const r = await s3.getStream(mediaObj(mm[1]));
+        if (!r.ok) { res.writeHead(404); return res.end(); }
+        res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'public, max-age=604800' });
+        return Readable.fromWeb(r.body).on('error', () => res.end()).pipe(res);
+      } catch (e) { console.error('media_stream', e.message); res.writeHead(502); return res.end(); }
+    }
     if (CLOUD) {
       res.writeHead(302, { Location: `${SB_URL}/storage/v1/object/public/${BUCKET}/${mediaObj(mm[1])}`, 'Cache-Control': 'public, max-age=604800' });
       return res.end();
