@@ -7,6 +7,8 @@ const hmac = (k, s) => crypto.createHmac('sha256', k).update(s).digest();
 
 // ترميز كل جزء من المسار لوحده (S3 canonical URI)
 const encPath = p => p.split('/').map(seg => encodeURIComponent(seg).replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase())).join('/');
+// قيمة في الـquery: لازم ترميز كامل، و'/' كمان بتتحول %2F (مهم في X-Amz-Credential)
+const encVal = v => encodeURIComponent(String(v)).replace(/[!'()*\/]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
 
 function amzDate(d = new Date()) {
   const iso = d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, ''); // 20261215T013800Z
@@ -52,8 +54,34 @@ function makeClient(opts) {
     return r;
   }
 
+  // لينك مؤقت موقّع (SigV4 في الـquery) — المتصفح ينزّل من Tigris مباشرة، السيرفر ميشيلش الترافيك
+  function presignGet(key, { expires = 300, disposition = '' } = {}) {
+    const { amz, day } = amzDate();
+    const canonicalUri = style === 'virtual'
+      ? '/' + encPath(key || '')
+      : '/' + bucket + (key ? '/' + encPath(key) : '');
+    const scope = `${day}/${region}/s3/aws4_request`;
+    const q = {
+      'X-Amz-Algorithm': 'AWS4-HMAC-SHA256',
+      'X-Amz-Credential': `${keyId}/${scope}`,
+      'X-Amz-Date': amz,
+      'X-Amz-Expires': String(Math.max(1, Math.min(604800, expires))),
+      'X-Amz-Content-Sha256': 'UNSIGNED-PAYLOAD',
+      'X-Amz-SignedHeaders': 'host',
+    };
+    if (disposition) q['response-content-disposition'] = disposition;
+    const canonicalQuery = Object.keys(q).sort().map(k => encVal(k) + '=' + encVal(q[k])).join('&');
+    const canonicalRequest = ['GET', canonicalUri, canonicalQuery, `host:${host}\n`, 'host', 'UNSIGNED-PAYLOAD'].join('\n');
+    const stringToSign = ['AWS4-HMAC-SHA256', amz, scope, sha256hex(canonicalRequest)].join('\n');
+    let k = hmac('AWS4' + secret, day);
+    k = hmac(k, region); k = hmac(k, 's3'); k = hmac(k, 'aws4_request');
+    const signature = crypto.createHmac('sha256', k).update(stringToSign).digest('hex');
+    return `${base.protocol}//${host}${canonicalUri}?${canonicalQuery}&X-Amz-Signature=${signature}`;
+  }
+
   return {
     bucket, endpoint, region,
+    presignGet,
     async head(key) {
       const r = await req('HEAD', key);
       return { ok: r.ok, status: r.status, size: Number(r.headers.get('content-length') || 0), type: r.headers.get('content-type') };

@@ -1017,7 +1017,17 @@ async function fcacheFetch(res, f, download) {
 
 function sendFile(req, res, f, download) {
   if (S3ON) {
-    if (fcacheSend(req, res, f, download)) return;                 /* من الكونتاينر: صفر egress */
+    /* المتصفح ينزّل الملف من Tigris مباشرة بلينك موقّع مؤقت: السيرفر ميشيلش أي ترافيك ملفات */
+    try {
+      const name = encodeURIComponent(f.title + '.pdf');
+      const url = s3.presignGet(objPath(f), {
+        expires: 300,
+        disposition: `${download ? 'attachment' : 'inline'}; filename*=UTF-8''${name}`,
+      });
+      res.writeHead(302, { Location: url, 'Cache-Control': 'private, max-age=240' });
+      return res.end();
+    } catch (e) { console.error('presign · فشل توليد اللينك الموقّع:', e.message); }
+    if (fcacheSend(req, res, f, download)) return;                 /* احتياطي: من الكونتاينر */
     fcacheFetch(res, f, download).catch(e => {
       const netErr = e.name === 'TypeError' || /timeout|abort|fetch failed|ECONN|ENOTFOUND|EAI_AGAIN/i.test(String(e.message));
       if (netErr) markNetDown();
@@ -1399,6 +1409,12 @@ async function handle(req, res) {
   const mm = p.match(/^\/m\/([A-Za-z0-9]+\.(jpg|png|mp3|m4a))$/);
   if (mm) {
     if (S3ON) {
+      /* نفس الفكرة: المرفق بيتحمّل من Tigris مباشرة */
+      try {
+        const url = s3.presignGet(mediaObj(mm[1]), { expires: 3600 });
+        res.writeHead(302, { Location: url, 'Cache-Control': 'public, max-age=3000' });
+        return res.end();
+      } catch (e) { console.error('presign_media', e.message); }
       const type = { jpg: 'image/jpeg', png: 'image/png', mp3: 'audio/mpeg', m4a: 'audio/mp4' }[mm[2]] || 'application/octet-stream';
       try {
         const r = await s3.getStream(mediaObj(mm[1]));
