@@ -1469,6 +1469,13 @@ for (const sig of ['SIGTERM', 'SIGINT']) {
   process.on(sig, () => { flushStats().finally(() => process.exit(0)); });
 }
 
-http.createServer((req, res) => {
+const server = http.createServer((req, res) => {
   handle(req, res).catch(e => { console.error(e); if (!res.headersSent) json(res, 500, { error: 'خطأ في السيرفر' }); });
-}).listen(PORT, () => console.log('شغال على http://localhost:' + PORT + (CLOUD ? ' · تخزين سحابي' : ' · تخزين محلي')));
+});
+
+/* على الاستضافة اللي بتشغّل دالة (Vercel) السيرفر مش بيسمع بورت، بنصدّر handle بس.
+   محليًا أو على أي استضافة فيها عملية Node دائمة، بيشتغل عادي. */
+if (require.main === module) {
+  server.listen(PORT, () => console.log('شغال على http://localhost:' + PORT + (CLOUD ? ' · تخزين سحابي' : ' · تخزين محلي')));
+}
+module.exports = { handle, server };
