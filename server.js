@@ -45,7 +45,7 @@ const VAPID_SUBJECT = (process.env.VAPID_SUBJECT || 'mailto:noreply@84-material-
 // لو المفاتيح مش في متغيرات البيئة، السيرفر بيولّدها أول مرة ويحفظها في مكان خاص بيه
 // (بكت خاص في التخزين السحابي، مش عام) — والمفتاح العام بس هو اللي بيتبعت للمتصفح.
 const PRIV_BUCKET = (process.env.SUPABASE_PRIVATE_BUCKET || '_private').trim();
-let vapidCache = null;
+let vapidCache = null, vapidRetryAt = 0;
 
 // ===== حماية: ممنوع الوقوع على التخزين المحلي بصمت =====
 // على الاستضافة القرص مؤقت (بيتمسح مع كل إعادة نشر أو سكون)، فلو SUPABASE_URL/SUPABASE_KEY
@@ -366,6 +366,7 @@ function cleanSite(input) {
   return out;
 }
 
+let siteLoad = null;
 async function readSite() {
   if (!CLOUD) {
     try { return cleanSite(JSON.parse(fs.readFileSync(LOCAL_SITE, 'utf8'))); } catch { return cleanSite(null); }
@@ -373,17 +374,23 @@ async function readSite() {
   const hit = cacheGet('site');
   if (hit) return hit;
   if (netDown() && snapSite) return snapSite;
-  try {
-    const r = await stGetJson(SITE_PATH);
-    if (r.ok && r.body && typeof r.body === 'object') {
-      const data = cleanSite(r.body);
-      snapSite = data; saveSnap(snapPath('site.json'), data);
-      markNetUp();
-      return cacheSet('site', data);
-    }
-  } catch (e) { markNetDown(); console.error('site_failed · بنقرا من اللقطة المحلية:', e.message); }
-  if (snapSite) return snapSite;
-  return cleanSite(null);
+  /* طلب واحد للتخزين بالكتير: لو ٢٠ زائر فتحوا في نفس اللحظة، كلهم بيستنّوا نفس القراءة */
+  if (siteLoad) return siteLoad;
+  const gen = siteGen;
+  siteLoad = (async () => {
+    try {
+      const r = await stGetJson(SITE_PATH);
+      if (r.ok && r.body && typeof r.body === 'object') {
+        const data = cleanSite(r.body);
+        snapSite = data; saveSnap(snapPath('site.json'), data);
+        markNetUp();
+        return gen === siteGen ? cacheSet('site', data) : data;
+      }
+    } catch (e) { markNetDown(); console.error('site_failed · بنقرا من اللقطة المحلية:', e.message); }
+    if (snapSite) return snapSite;
+    return cleanSite(null);
+  })().finally(() => { siteLoad = null; });
+  return siteLoad;
 }
 
 async function writeSite(data) {
@@ -427,9 +434,10 @@ const LOCAL_STATS = path.join(DATA, 'stats.json');
 const STATS_KEEP = 365;         // آخر 365 يوم وبس، والباقي بيتشال
 const STATS_DEV_CAP = 6000;     // أقصى عدد بصمات أجهزة بنحفظها في اليوم الواحد
 const STATS_TZ = 'Africa/Cairo';
-const STATS_FLUSH_MS = 60000;
+const STATS_FLUSH_MS = Math.max(15000, parseInt(process.env.STATS_FLUSH_MS || '60000', 10));
+const STATS_RETRY_MS = 60 * 1000;
 
-let stats = null, statsLoad = null, statsDirty = false, statsTimer = null, statsBusy = false, statsNoWrite = false;
+let stats = null, statsLoad = null, statsDirty = false, statsTimer = null, statsBusy = false, statsNoWrite = false, statsRetryAt = 0;
 const hitSeen = new Map();
 
 /* يوم القاهرة مش يوم السيرفر: الحدود بتتغير مع التوقيت الصيفي، وIntl بيتعامل معاها */
@@ -487,9 +495,18 @@ async function writeStatsFile(o) {
    بدل ما نكتب فوقها أصفار — الأرقام الحقيقية أهم من يوم ناقص. */
 async function ensureStats() {
   if (stats) return stats;
+  /* لو القراءة فشلت، منستنّاش دقيقة قبل ما نحاول تاني — قبل كده كان كل /api/hit
+     (يعني كل فتح صفحة) بيعمل قراءة جديدة من التخزين لما القراءة تفشل. */
+  if (Date.now() < statsRetryAt) return null;
   if (!statsLoad) statsLoad = (async () => {
     const r = await readStatsFile();
-    if (!r.ok) { statsNoWrite = true; console.error('stats: تعذّرت قراءة الأرقام، التسجيل متوقف في التشغيل ده'); return null; }
+    if (!r.ok) {
+      statsNoWrite = true; statsRetryAt = Date.now() + STATS_RETRY_MS;
+      console.error('stats: تعذّرت قراءة الأرقام، التسجيل متوقف مؤقتًا');
+      return null;
+    }
+    /* قراءة ناجحة: الأرقام القديمة بقت في الإيد، فالتسجيل يرجع شغال */
+    statsNoWrite = false;
     stats = r.data || { v: 1, salt: crypto.randomBytes(12).toString('hex'), days: {} };
     return stats;
   })().finally(() => { statsLoad = null; });
@@ -602,35 +619,43 @@ async function ensurePrivateBucket() {
   return again.ok;
 }
 // مفاتيح VAPID: من متغيرات البيئة لو موجودة، وإلا بتتولّد مرة واحدة وتتحفظ في المكان الخاص
+const VAPID_RETRY_MS = 5 * 60 * 1000;
 async function getVapid() {
   if (vapidCache) return vapidCache;
-  if (VAPID_PUB && VAPID_PRIV) {
-    vapidCache = { publicKey: VAPID_PUB, privateKey: VAPID_PRIV, subject: VAPID_SUBJECT };
-    return vapidCache;
-  }
-  const wp = require('./push.js');
-  if (!CLOUD) {
-    try { const j = JSON.parse(fs.readFileSync(path.join(DATA, 'vapid.json'), 'utf8')); if (j && j.privateKey && j.publicKey) { vapidCache = j; return j; } } catch {}
+  /* لو المحاولة فشلت، مبنحاولش مع كل فتح صفحة (/api/push/status بيتنده مع كل تحميل): استراحة ٥ دقايق */
+  if (Date.now() < vapidRetryAt) throw new Error('vapid_backoff');
+  try {
+    if (VAPID_PUB && VAPID_PRIV) {
+      vapidCache = { publicKey: VAPID_PUB, privateKey: VAPID_PRIV, subject: VAPID_SUBJECT };
+      return vapidCache;
+    }
+    const wp = require('./push.js');
+    if (!CLOUD) {
+      try { const j = JSON.parse(fs.readFileSync(path.join(DATA, 'vapid.json'), 'utf8')); if (j && j.privateKey && j.publicKey) { vapidCache = j; return j; } } catch {}
+      const k = wp.generateKeys();
+      const obj = { publicKey: k.publicKey, privateKey: k.privateKey, subject: VAPID_SUBJECT, at: new Date().toISOString() };
+      fs.mkdirSync(DATA, { recursive: true });
+      fs.writeFileSync(path.join(DATA, 'vapid.json'), JSON.stringify(obj));
+      vapidCache = obj;
+      return obj;
+    }
+    const got = S3ON ? await stGetJson(PRIV_BUCKET + '/vapid.json')
+                     : await sb('/storage/v1/object/' + PRIV_BUCKET + '/vapid.json?cb=' + Date.now());
+    if (got.ok && got.body && typeof got.body === 'object' && got.body.privateKey && got.body.publicKey) { vapidCache = got.body; return got.body; }
+    if (!S3ON && !(await ensurePrivateBucket())) throw new Error('vapid_bucket_failed');
     const k = wp.generateKeys();
     const obj = { publicKey: k.publicKey, privateKey: k.privateKey, subject: VAPID_SUBJECT, at: new Date().toISOString() };
-    fs.mkdirSync(DATA, { recursive: true });
-    fs.writeFileSync(path.join(DATA, 'vapid.json'), JSON.stringify(obj));
+    const up = S3ON ? await stPutJson(PRIV_BUCKET + '/vapid.json', JSON.stringify(obj))
+                    : await sb('/storage/v1/object/' + PRIV_BUCKET + '/vapid.json', { method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-upsert': 'true', 'cache-control': 'max-age=0, no-store' },
+      body: JSON.stringify(obj) });
+    if (!up.ok) throw new Error('vapid_save_failed ' + JSON.stringify(up.body));
     vapidCache = obj;
     return obj;
+  } catch (e) {
+    vapidRetryAt = Date.now() + VAPID_RETRY_MS;
+    throw e;
   }
-  const got = S3ON ? await stGetJson(PRIV_BUCKET + '/vapid.json')
-                   : await sb('/storage/v1/object/' + PRIV_BUCKET + '/vapid.json?cb=' + Date.now());
-  if (got.ok && got.body && typeof got.body === 'object' && got.body.privateKey && got.body.publicKey) { vapidCache = got.body; return got.body; }
-  if (!S3ON && !(await ensurePrivateBucket())) throw new Error('vapid_bucket_failed');
-  const k = wp.generateKeys();
-  const obj = { publicKey: k.publicKey, privateKey: k.privateKey, subject: VAPID_SUBJECT, at: new Date().toISOString() };
-  const up = S3ON ? await stPutJson(PRIV_BUCKET + '/vapid.json', JSON.stringify(obj))
-                  : await sb('/storage/v1/object/' + PRIV_BUCKET + '/vapid.json', { method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-upsert': 'true', 'cache-control': 'max-age=0, no-store' },
-    body: JSON.stringify(obj) });
-  if (!up.ok) throw new Error('vapid_save_failed ' + JSON.stringify(up.body));
-  vapidCache = obj;
-  return obj;
 }
 
 // بيتبعت بس للإعلانات والمواعيد. الملفات الجديدة مبتطلعش بره الموقع (بتتحسب في الجرس بس)
@@ -744,20 +769,24 @@ async function delMedia(name) {
 
 // ===== كاش قصير في الذاكرة =====
 // الملفات ومحتوى الصفحة بيتغيّروا بس وقت الرفع/التعديل، فمش لازم نسأل Supabase في كل فتح صفحة.
-// CACHE_TTL بالثواني (افتراضي 45). صفر = الكاش مقفول.
-const CACHE_TTL = Math.max(0, parseInt(process.env.CACHE_TTL || '45', 10)) * 1000;
+// CACHE_TTL بالثواني (افتراضي 300 = ٥ دقايق). صفر = الكاش مقفول.
+// كل قراءة من التخزين = اتصال خارجي جديد، فكل ما الكاش يطول الاتصالات الخارجية تقل.
+// المحتوى بيتغيّر بس وقت الرفع/التعديل، وساعتها بنلغي الكاش على طول (invalidateSite/invalidateFiles).
+const CACHE_TTL = Math.max(0, parseInt(process.env.CACHE_TTL || '300', 10)) * 1000;
 const CACHE = { files: { at: 0, data: null }, site: { at: 0, data: null }, filesJson: { at: 0, data: null }, siteJson: { at: 0, data: null } };
 const cacheGet = k => (CACHE_TTL && CACHE[k].data !== null && Date.now() - CACHE[k].at < CACHE_TTL) ? CACHE[k].data : null;
 const cacheSet = (k, v) => { CACHE[k] = { at: Date.now(), data: v }; return v; };
 const cacheClear = k => { CACHE[k] = { at: 0, data: null }; };
 /* نسخة جاهزة من الرد نفسه: توفير تحويل JSON لكل طلب وقت الضغط */
-const invalidateFiles = () => { cacheClear('files'); cacheClear('filesJson'); };
+/* gen بيتزوّد مع كل تعديل: قراءة كانت شغالة وقت التعديل ما تحفظش نتيجتها القديمة في الكاش */
+let filesGen = 0, siteGen = 0;
+const invalidateFiles = () => { filesGen++; cacheClear('files'); cacheClear('filesJson'); };
 /* لو الشبكة وقعت مرة، منحاولش تاني لمدة دقيقة ونقرا من اللقطة على طول — الصفحة تفتح فورًا */
 let netDownUntil = 0;
 const netDown = () => Date.now() < netDownUntil;
 const markNetDown = () => { netDownUntil = Date.now() + 60 * 1000; };
 const markNetUp = () => { netDownUntil = 0; };
-const invalidateSite = () => { cacheClear('site'); cacheClear('siteJson'); };
+const invalidateSite = () => { siteGen++; cacheClear('site'); cacheClear('siteJson'); };
 
 // ===== لقطة محلية: الموقع يفضل شغال لو الشبكة الخارجة وقعت =====
 // قايمة الملفات ومحتوى الصفحة بيتحفظوا في لقطة جوه الكونتاينر (وفي الريبو نسخة ابتدائية).
@@ -780,8 +809,8 @@ function saveSnap(p, v) {
 const publicUrl = f => S3ON ? '' : `${SB_URL}/storage/v1/object/public/${BUCKET}/${objPath(f)}`;
 let snapFiles = (() => { const a = readSnap(snapPath('files.json')) || readSnap(path.join(SNAP_SEED, 'files.json')); return Array.isArray(a) ? a : null; })();
 let snapSite = (() => { const x = readSnap(snapPath('site.json')) || readSnap(path.join(SNAP_SEED, 'site.json')); return x && typeof x === 'object' ? cleanSite(x) : null; })();
-/* تحديث اللقطة كل 10 دقايق وقت ما الشبكة شغالة */
-setInterval(() => { invalidateFiles(); invalidateSite(); listFiles().catch(() => {}); readSite().catch(() => {}); }, 10 * 60 * 1000).unref();
+/* تحديث اللقطة كل 30 دقيقة وقت ما الشبكة شغالة (كانت 10 دقايق: ٣ أضعاف الاتصالات لنفس الفايدة) */
+setInterval(() => { invalidateFiles(); invalidateSite(); listFiles().catch(() => {}); readSite().catch(() => {}); }, 30 * 60 * 1000).unref();
 
 /* ===== قائمة الملفات بقت في Tigris جنب محتوى الصفحة =====
    قبل كده كانت بتتقرا من جدول Supabase مع كل فتح صفحة (egress من Supabase).
@@ -843,22 +872,28 @@ async function readFilesFresh() {
   return list;
 }
 
+let filesLoad = null;
 async function listFiles() {
   if (!CLOUD) return localFiles;
   const hit = cacheGet('files');
   if (hit) return hit;
   if (netDown() && snapFiles) return snapFiles;
-  try {
-    const list = await readFilesFresh();
-    snapFiles = list; saveSnap(snapPath('files.json'), list);
-    markNetUp();
-    return cacheSet('files', list);
-  } catch (e) {
-    markNetDown();
-    console.error('list_failed · بنقرا من اللقطة المحلية:', e.message);
-    if (snapFiles) return snapFiles;
-    throw e;
-  }
+  if (filesLoad) return filesLoad;
+  const gen = filesGen;
+  filesLoad = (async () => {
+    try {
+      const list = await readFilesFresh();
+      snapFiles = list; saveSnap(snapPath('files.json'), list);
+      markNetUp();
+      return gen === filesGen ? cacheSet('files', list) : list;
+    } catch (e) {
+      markNetDown();
+      console.error('list_failed · بنقرا من اللقطة المحلية:', e.message);
+      if (snapFiles) return snapFiles;
+      throw e;
+    }
+  })().finally(() => { filesLoad = null; });
+  return filesLoad;
 }
 
 async function getFile(id) {
