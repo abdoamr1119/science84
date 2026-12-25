@@ -763,6 +763,36 @@ html[data-skin="mint"] .brand small{color:#6f4322}
  font-family:Cairo,Tahoma,sans-serif;font-size:.72rem;font-weight:800;box-shadow:0 6px 18px #00000073}
 #kingribbon svg{width:14px;height:14px}
 
+/* ===== ثيم برجاندي (rose): أسطح غامقة وأزرار واضحة وأكسنت وردي ===== */
+html[data-skin="rose"] .btn{background:color-mix(in srgb,var(--mint) 12%,var(--card));color:var(--ink);border-color:color-mix(in srgb,var(--mint) 34%,var(--line))}
+html[data-skin="rose"] .btn:hover{background:color-mix(in srgb,var(--mint) 20%,var(--card));border-color:var(--mint)}
+html[data-skin="rose"] .btn:active{background:color-mix(in srgb,var(--mint) 30%,var(--card));border-color:var(--mint)}
+html[data-skin="rose"] .btn.pri,html[data-skin="rose"] .chip.on,html[data-skin="rose"] .semsw-seg.on{color:#2b0512}
+html[data-skin="rose"] .btn.pri:hover{background:color-mix(in srgb,var(--mint) 84%,#fff)}
+html[data-skin="rose"] .btn.del{color:#ff8f9e}
+html[data-skin="rose"] .btn.ib svg{stroke:var(--ink)}
+html[data-skin="rose"] .btn.ib.fav.on{background:color-mix(in srgb,var(--gold) 20%,var(--card));border-color:var(--gold)}
+html[data-skin="rose"] .btn.ib.fav.on svg{fill:var(--gold);stroke:var(--gold)}
+html[data-skin="rose"] .chip{background:color-mix(in srgb,var(--mint) 9%,var(--card));color:var(--ink);border-color:color-mix(in srgb,var(--mint) 28%,var(--line))}
+html[data-skin="rose"] .chip:hover{border-color:var(--mint)}
+html[data-skin="rose"] .empty,html[data-skin="rose"] .box,html[data-skin="rose"] .mslot{background:var(--card);color:var(--ink);border-color:var(--line)}
+html[data-skin="rose"] .box input,html[data-skin="rose"] .box select,html[data-skin="rose"] .box textarea,
+html[data-skin="rose"] .erow input,html[data-skin="rose"] .erow textarea,html[data-skin="rose"] .erow .x,
+html[data-skin="rose"] .bh .bi{background:color-mix(in srgb,#fff 6%,var(--card));color:var(--ink);border-color:var(--line)}
+html[data-skin="rose"] .sec .ic,html[data-skin="rose"] .head .ic,html[data-skin="rose"] .emptybox .ebic,html[data-skin="rose"] .box.gate .gico{background:color-mix(in srgb,var(--c) 18%,var(--card))}
+html[data-skin="rose"] .drop{background:color-mix(in srgb,var(--c) 10%,var(--card))}
+html[data-skin="rose"] .drop.over{background:color-mix(in srgb,var(--c) 22%,var(--card))}
+html[data-skin="rose"] .sec:hover{box-shadow:0 10px 24px #0000005c}
+html[data-skin="rose"] .hero p{color:color-mix(in srgb,var(--ink) 80%,transparent)}
+html[data-skin="rose"] .hero::after{border-color:color-mix(in srgb,var(--mint) 34%,transparent);box-shadow:0 0 0 30px color-mix(in srgb,var(--mint) 6%,transparent)}
+html[data-skin="rose"] .search::placeholder{color:color-mix(in srgb,var(--ink) 60%,transparent)}
+html[data-skin="rose"] .toast{background:var(--mint);color:#2b0512}
+html[data-skin="rose"] .cd{background:linear-gradient(135deg,#4a1327,#7a2038)}
+html[data-skin="rose"] .welgo{background:var(--mint);color:#2b0512}
+html[data-skin="rose"] .ldatom{color:var(--mint)}
+html[data-skin="rose"] .ldatom .elec{fill:var(--mint)}
+html[data-skin="rose"]{--wel-accent:#ff9ec4;--wel-b1:#ff9ec4;--wel-b2:#c9346c}
+
 /* تاب الكارت اليومي: مكتبة الكروت القابلة للترتيب */
 .dllib{display:flex;flex-direction:column;gap:10px;margin-top:6px}
 .dlcard{border:1px solid var(--line);border-radius:14px;padding:10px 12px;background:color-mix(in srgb,var(--mint) 6%,var(--card))}

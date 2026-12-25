@@ -177,7 +177,14 @@ const secIconKey = s => {
   return ICO36[k] ? k : (base || 'flask');
 };
 const secIcon = s => { const k = secIconKey(s); return ICO36[k] ? '<svg viewBox="0 0 24 24">' + ICO36[k] + '</svg>' : icon(s && s.id); };
-const secColor = s => (s && s.color) ? s.color : color(s && s.id);
+/* ثيم «برجاندي»: ألوان الأقسام بتتحوّل لعائلة الورد بدل الأخضر والأزرق */
+const ROSE_ACC = {
+  '#1f9d6b': '#ff7fb0', '#5b9a1f': '#ffa6c9', '#2f6fdb': '#d79bff',
+  '#8b5cf6': '#e98fe6', '#d9822b': '#ffa07a', '#b06a2c': '#ffb08a',
+  '#0e8f9e': '#ff8fb0', '#b8446a': '#ff8fb8', '#0b3b4f': '#c86a92'
+};
+const accent = c => skinGet() === 'rose' ? (ROSE_ACC[String(c).toLowerCase()] || '#ff7fb0') : c;
+const secColor = s => accent((s && s.color) ? s.color : color(s && s.id));
 const secList = sem => (sem === 's2' ? (meta.sections2 || []) : meta.sections);
 const secById = (id, sem) => secList(sem).find(s => s.id === id);
 const semOfSub = (sec, sub) => { const s = secById(sec, 's2'); return s && s.subs.some(v => v.id === sub) ? 's2' : 's1'; };
@@ -306,13 +313,13 @@ CARDS.splice(1, 0, CARDS.shift());
 const DAY0 = '2026-12-07';
 const SKINS = [
   { id: 'bahri',    ar: 'بحري',          sw: ['#0b3b4f', '#5fe3c0', '#e6f3f0'] },
-  { id: 'purple',   ar: 'ليل بنفسجي',    sw: ['#1b0f2e', '#a06bff', '#f0e8ff'] },
+  { id: 'rose',     ar: 'برجاندي',       sw: ['#33101e', '#ff7fb0', '#ffe4ef'] },
   { id: 'emerald',  ar: 'ليموني',        sw: ['#f5fce8', '#9ed11f', '#1e2a0a'] },
   { id: 'olive',    ar: 'زيتي',          sw: ['#171d0e', '#9fb43a', '#f2f0e2'] },
   { id: 'midnight', ar: 'كحلي ملكي',     sw: ['#0c1a30', '#4d7fff', '#dbe6ff'] },
   { id: 'charcoal', ar: 'فحمي',          sw: ['#17181b', '#9aa4ad', '#e9eef1'] },
   { id: 'sky',      ar: 'سماوي',         sw: ['#e9f2fb', '#3aa0e0', '#0f2233'] },
-  { id: 'rose',     ar: 'وردي',          sw: ['#33101e', '#ff7fb0', '#ffe4ef'] },
+  { id: 'purple',   ar: 'ليل بنفسجي',    sw: ['#1b0f2e', '#a06bff', '#f0e8ff'] },
   { id: 'mint',     ar: 'موكا',          sw: ['#f3ead9', '#6f4322', '#2a1b0f'] },
   { id: 'amber',    ar: 'عنبري',         sw: ['#2a1a06', '#ffb02e', '#ffeccd'] },
   { id: 'king',     ar: 'كينج الدفعة',   sw: ['#241703', '#8f0f26', '#fff3d4'] }
@@ -381,6 +388,15 @@ function claimCard() {
 }
 
 const skinGet = () => { try { const v = localStorage.getItem(TKEY) || 'bahri'; return v === 'grey' ? 'sky' : (v === 'wine' ? 'olive' : v); } catch (e) { return 'bahri'; } };
+/* الثيم المحفوظ لو بقى مقفول بعد ترتيب الثيمات: ننزّله لأعلى ثيم مفتوح ونسجّله */
+function skinFix() {
+  const st = streakGet(), u = unlockedN(st.n), cur = skinGet();
+  const i = SKINS.findIndex(s => s.id === cur);
+  if (i >= 0 && i < u) return cur;
+  const id = SKINS[Math.max(0, u - 1)].id;
+  try { localStorage.setItem(TKEY, id); } catch (e) {}
+  return id;
+}
 function applySkin(id) {
   const root = document.documentElement;
   if (!id || id === 'bahri') root.removeAttribute('data-skin'); else root.setAttribute('data-skin', id);
@@ -1988,7 +2004,7 @@ function notifsView() {
 })();
 
 /* تشغيل زرار الهدية والثيم المحفوظ */
-applySkin(skinGet());
+applySkin(skinFix());
 mountGift();
 unlockSoon();
 
