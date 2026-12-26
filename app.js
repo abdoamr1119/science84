@@ -177,13 +177,43 @@ const secIconKey = s => {
   return ICO36[k] ? k : (base || 'flask');
 };
 const secIcon = s => { const k = secIconKey(s); return ICO36[k] ? '<svg viewBox="0 0 24 24">' + ICO36[k] + '</svg>' : icon(s && s.id); };
-/* ثيم «برجاندي»: ألوان الأقسام بتتحوّل لعائلة الورد بدل الأخضر والأزرق */
-const ROSE_ACC = {
-  '#1f9d6b': '#ff7fb0', '#5b9a1f': '#ffa6c9', '#2f6fdb': '#d79bff',
-  '#8b5cf6': '#e98fe6', '#d9822b': '#ffa07a', '#b06a2c': '#ffb08a',
-  '#0e8f9e': '#ff8fb0', '#b8446a': '#ff8fb8', '#0b3b4f': '#c86a92'
+/* ألوان الأقسام: كل ثيم بياخد عيلة ألوان من عيلته بدل الأخضر والأزرق الثابتين.
+   ACC_SRC هي ألوان الأقسام الأصلية بالترتيب (LOOK + SEC_COLORS)، وكل ثيم بيدّيها ألوانه. */
+const ACC_SRC = ['#1f9d6b', '#5b9a1f', '#2f6fdb', '#8b5cf6', '#d9822b', '#b06a2c', '#0e8f9e', '#b8446a', '#0b3b4f'];
+/* برجاندي: ألوان محددة بالعين زي ما اتعملت في ثيم الورد */
+const ROSE_ACC = ['#ff7fb0', '#ffa6c9', '#d79bff', '#e98fe6', '#ffa07a', '#ffb08a', '#ff8fb0', '#ff8fb8', '#c86a92'];
+/* باقي الثيمات: درجة اللون وتشبّعه وسطوعه. الفاتح غامق عشان يتقرأ على الورق، والغامق فاتح عشان يتقرأ على الكارت */
+const SKIN_ACC = {
+  emerald:  { s: 58, l: 30, h: [150, 84, 202, 268, 32, 22, 178, 336, 196] },
+  sky:      { s: 60, l: 32, h: [205, 178, 224, 268, 24, 18, 190, 332, 214] },
+  mint:     { s: 42, l: 30, h: [26, 40, 200, 282, 14, 30, 186, 340, 210] },
+  olive:    { s: 42, l: 70, h: [80, 68, 198, 270, 30, 22, 170, 332, 192] },
+  midnight: { s: 68, l: 70, h: [218, 196, 232, 266, 30, 20, 186, 336, 206] },
+  charcoal: { s: 30, l: 76, h: [210, 190, 220, 266, 28, 20, 184, 336, 200] },
+  purple:   { s: 62, l: 72, h: [272, 240, 286, 300, 322, 20, 200, 340, 252] },
+  amber:    { s: 68, l: 69, h: [40, 56, 200, 282, 26, 32, 180, 336, 212] },
+  king:     { s: 52, l: 30, h: [350, 30, 210, 276, 20, 10, 190, 330, 222] }
 };
-const accent = c => skinGet() === 'rose' ? (ROSE_ACC[String(c).toLowerCase()] || '#ff7fb0') : c;
+const accCache = {};
+function accMap(sk) {
+  if (accCache[sk]) return accCache[sk];
+  const m = {};
+  if (sk === 'rose') ACC_SRC.forEach((c, i) => { m[c] = ROSE_ACC[i]; });
+  else if (SKIN_ACC[sk]) {
+    const f = SKIN_ACC[sk];
+    ACC_SRC.forEach((c, i) => { m[c] = 'hsl(' + f.h[i] + ' ' + f.s + '% ' + f.l + '%)'; });
+  }
+  return (accCache[sk] = m);
+}
+const accent = c => {
+  const sk = skinGet();
+  if (!sk || sk === 'bahri') return c;
+  const m = accMap(sk), k = String(c || '').toLowerCase();
+  if (m[k]) return m[k];
+  /* لون مش من الباليتة الأساسية (اتظبط من الإدارة): نقرّبه لأقرب لون في العيلة بالترتيب */
+  const keys = Object.keys(m);
+  return keys.length ? m[keys[Math.abs(k.split('').reduce((a, ch) => a + ch.charCodeAt(0), 0)) % keys.length]] : c;
+};
 const secColor = s => accent((s && s.color) ? s.color : color(s && s.id));
 const secList = sem => (sem === 's2' ? (meta.sections2 || []) : meta.sections);
 const secById = (id, sem) => secList(sem).find(s => s.id === id);
@@ -2031,10 +2061,10 @@ function secChip(k, on, px) {
 }
 function secCardHTML(o) {
   const ic = ICO36[o.icon] ? '<svg viewBox="0 0 24 24">' + ICO36[o.icon] + '</svg>' : icon(o.id);
-  return '<a class="sec" href="#/" style="--c:' + (o.color || '#0b3b4f') + '"><div class="ic">' + ic + '</div><h2>' + esc(o.ar || 'اسم القسم') + '</h2><div class="en">' + esc(o.en || '') + '</div><div class="n">' + (o.n || '0 ملف · 0 مادة') + '</div></a>';
+  return '<a class="sec" href="#/" style="--c:' + accent(o.color || '#0b3b4f') + '"><div class="ic">' + ic + '</div><h2>' + esc(o.ar || 'اسم القسم') + '</h2><div class="en">' + esc(o.en || '') + '</div><div class="n">' + (o.n || '0 ملف · 0 مادة') + '</div></a>';
 }
 function secRowHTML(s) {
-  const n = secFilesIn(secSem, s.id), m = (s.subs || []).length, c = s.color || secColor(s);
+  const n = secFilesIn(secSem, s.id), m = (s.subs || []).length, c = accent(s.color || color(s.id));
   const del = s.custom ? '<button class="sbbtn sbdel" type="button" data-secdel="' + esc(s.id) + '" title="حذف القسم">' + TRASH_ICO + '</button>' : '';
   return '<div class="sbrow"><span style="flex:none;width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:color-mix(in srgb,' + c + ' 14%,var(--card));color:' + c + '">'
     + '<svg viewBox="0 0 24 24" style="width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;display:block">' + (ICO36[secIconKey(s)] || '') + '</svg></span>'
