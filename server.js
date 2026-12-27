@@ -1156,20 +1156,23 @@ async function handle(req, res) {
     if (!authed(req)) return json(res, 401, { error: 'الكود غلط' });
     const r = url.searchParams.get('range') || '7';
     const isDay = r === 'day';
+    const allTime = r === 'all';   /* «الإجمالي»: كل الأيام المحفوظة، من غير أي مسح جديد للتخزين */
     const day = (url.searchParams.get('d') || '').trim();
     if (isDay && !/^\d{4}-\d{2}-\d{2}$/.test(day)) return json(res, 400, { error: 'التاريخ غلط' });
-    const n = r === 'today' ? 1 : r === '30' ? 30 : 7;
+    const n = r === 'today' ? 1 : r === '30' ? 30 : r === '90' ? 90 : 7;
     const week = dayKeysBack(7, isDay ? dayStamp(day) : null);
     try { await ensureStats(); } catch (e) { console.error('stats', e.message); }
-    if (!stats) return json(res, 200, { range: r, day: isDay ? day : null, days: isDay ? 1 : n, at: new Date().toISOString(), total: { visits: 0, devices: 0, files: 0 }, week: week.map(d => ({ d, n: 0 })), sections: [], files: [], firstDay: null, empty: true });
-    const a = aggregate(stats.days, isDay ? [day] : dayKeysBack(n));
+    if (!stats) return json(res, 200, { range: r, day: isDay ? day : null, days: isDay ? 1 : allTime ? 0 : n, at: new Date().toISOString(), total: { visits: 0, devices: 0, files: 0 }, week: week.map(d => ({ d, n: 0 })), sections: [], files: [], firstDay: null, empty: true });
+    /* الأيام المحفوظة كلها بتيجي من نفس الأوبجكت اللي في الذاكرة، فـ«الإجمالي» مفيش فيه أي قراءة زيادة */
+    const keys = isDay ? [day] : allTime ? Object.keys(stats.days).sort() : dayKeysBack(n);
+    const a = aggregate(stats.days, keys);
     let list = [];
     try { list = await listFiles(); } catch (e) {}
     const byId = new Map((list || []).map(f => [f.id, f]));
     return json(res, 200, {
       range: r,
       day: isDay ? day : null,
-      days: isDay ? 1 : n,
+      days: isDay ? 1 : allTime ? keys.length : n,
       at: new Date().toISOString(),
       total: { visits: a.visits, devices: a.devices, files: a.fileOpens },
       week: week.map(d => ({ d, n: (stats.days[d] || {}).v || 0 })),

@@ -1561,7 +1561,7 @@ function statsHTML(d) {
   const rg = (k, label) => `<button class="rg${statsRange === k ? ' on' : ''}" type="button" data-r="${k}" aria-pressed="${statsRange === k}">${label}</button>`;
   /* سطر اختيار يوم معين: الشيب نفسه هو حقل التاريخ الأصلي بتاع الموبايل، مخفي تحت الشكل */
   const dayRow = `<div class="stday"><span class="stdate${isDay ? ' on' : ''}" title="اختار يوم">${CAL_ICON}<span class="stdatetx">${isDay ? esc(stFullDay(dayKey)) : 'يوم معين'}</span><input type="date" id="stdaypick" value="${isDay ? dayKey : ''}"${d.firstDay ? ` min="${esc(d.firstDay)}"` : ''}${todayKey ? ` max="${todayKey}"` : ''} aria-label="اختار يوم"></span>${isDay ? '<button class="stx" type="button" data-dayclear aria-label="مسح اليوم">✕</button>' : ''}</div>`;
-  const head = `<div class="sttop"><div class="stupd">آخر تحديث ${esc(up)}</div><div class="strange" role="group" aria-label="المدة">${rg('today', 'اليوم')}${rg('7', '7 أيام')}${rg('30', '30 يوم')}</div></div>${dayRow}`;
+  const head = `<div class="sttop"><div class="stupd">آخر تحديث ${esc(up)}</div><div class="strange" role="group" aria-label="المدة">${rg('today', 'اليوم')}${rg('7', '7 أيام')}${rg('30', '30 يوم')}${rg('90', '90 يوم')}${rg('all', 'الإجمالي')}</div></div>${dayRow}`;
   /* يوم من غير أرقام: رسالة واضحة بدل أصفار */
   if (isDay && empty) return head + '<div class="stempty"><b>مفيش أرقام لليوم ده</b><span>مفيش زيارات متسجلة في اليوم ده. اختار يوم تاني.</span></div>';
 

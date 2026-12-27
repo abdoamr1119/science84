@@ -387,7 +387,7 @@ html[data-theme="dark"] .gerr{color:#ff8a80}
 .stload{color:var(--muted);text-align:center;padding:36px 0}
 .sttop{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
 .stupd{color:var(--muted);font-size:.82rem}
-.strange{display:inline-flex;gap:2px;border:1px solid var(--line);border-radius:99px;padding:3px;background:var(--card)}
+.strange{display:inline-flex;flex-wrap:wrap;gap:2px;border:1px solid var(--line);border-radius:99px;padding:3px;background:var(--card);max-width:100%}
 .rg{border:0;background:none;font:inherit;font-size:.84rem;color:var(--muted);padding:6px 15px;border-radius:99px;cursor:pointer;white-space:nowrap}
 .rg:hover{color:var(--ink)}
 .rg.on{background:var(--deep);color:#fff;font-weight:600}
@@ -450,6 +450,8 @@ html[data-theme="dark"] .stdate.on{background:var(--mint);color:#062430;border-c
   .atabs{margin-bottom:0;gap:18px}
   .atab{margin-bottom:0;padding-bottom:7px}
   .stgrid{grid-template-columns:1fr}
+  .strange{display:flex;width:100%;gap:1px;padding:3px}
+  .rg{flex:1 1 auto;padding:6px 6px;font-size:.78rem}
   .stcards{gap:6px}
   .stc{padding:10px 9px;border-radius:13px}
   .stcv{font-size:1.15rem}
@@ -461,6 +463,10 @@ html[data-theme="dark"] .stdate.on{background:var(--mint);color:#062430;border-c
   .sbv,.sbl{font-size:.62rem}
 }
 
+/* على أضيق الشاشات: الشيبس بتلف سطرين، فالحواف تبقى مستطيل مستدير مش بيضاوي */
+@media(max-width:340px){
+  .strange{border-radius:18px}
+}
 /* ===== مفتاح الترم: سطر لوحده بين الهيرو وشبكة الأقسام ===== */
 .semsw{display:inline-flex;gap:4px;padding:4px;margin:0 0 18px;background:var(--card);border:1px solid var(--line);border-radius:99px}
 .semsw-seg{border:1px solid transparent;border-radius:99px;padding:7px 22px;font:inherit;font-size:.92rem;font-weight:600;color:var(--ink);text-decoration:none;white-space:nowrap;transition:background .15s,color .15s,border-color .15s}
