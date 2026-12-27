@@ -1,7 +1,7 @@
-/* ثلج خفيف أول ٥ ثواني من دخول الموقع — مرة واحدة في الجلسة.
+/* ثلج خفيف أول ٧ ثواني من دخول الموقع — مرة واحدة في الجلسة.
    ندفة سداسية حقيقية (SVG واحدة مشتركة)، والحركة transform بس، والطبقة pointer-events:none. */
 (function () {
-  var KEY = 'snow84', DUR = 5000, FADE = 500, N = 20;
+  var KEY = 'snow84', DUR = 7000, FADE = 500, N = 20;
   try { if (sessionStorage.getItem(KEY)) return; } catch (e) { return; }
   try { if (matchMedia('(prefers-reduced-motion: reduce)').matches) return; } catch (e) {}
 
