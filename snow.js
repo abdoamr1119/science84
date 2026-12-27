@@ -2,6 +2,13 @@
    ندفة سداسية حقيقية (SVG واحدة مشتركة)، والحركة transform بس، والطبقة pointer-events:none. */
 (function () {
   var KEY = 'snow84', DUR = 7000, FADE = 500, N = 20;
+
+  /* نهاية الثلج: أول ما الساعة تدخل 00:00 القاهرة يوم ٦ يناير 2027
+     (= 2027-01-05T22:00:00Z، يعني آخر لحظة في يوم ٥ يناير) الثلج بيقف لوحده،
+     ومش بيرجع تاني بعد كده. */
+  var CUTOFF = Date.UTC(2027, 0, 5, 22, 0, 0);
+  if (Date.now() >= CUTOFF) return;
+
   try { if (sessionStorage.getItem(KEY)) return; } catch (e) { return; }
   try { if (matchMedia('(prefers-reduced-motion: reduce)').matches) return; } catch (e) {}
 
