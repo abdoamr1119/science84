@@ -965,7 +965,6 @@ function openGate(next) {
   m.innerHTML = `<div class="box gate" role="dialog" aria-modal="true" aria-labelledby="gateT">
     <div class="gico">${ICO.lock}</div>
     <h3 id="gateT">صفحة المسؤول</h3>
-    <p class="gsub sm">خيارات الملف بتتفتح بكود الرفع. اكتبه مرة واحدة، وبعد كده القايمة بتفتح على طول.</p>
     <label for="gk">الكود</label>
     <input id="gk" type="password" autocomplete="off">
     <p class="gerr" id="gerr" hidden><span>الكود غلط، جرب تاني</span>${ICO.info}</p>
