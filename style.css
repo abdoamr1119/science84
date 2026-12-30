@@ -980,9 +980,16 @@ html[data-skin] .ldatom .elec{fill:var(--mint)}
 html[data-skin="king"] .search::placeholder{color:#d9c39a}
 html[data-skin="king"] .search:focus{background:#ffffff26}
 .fmenu{position:fixed;z-index:40;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 20px 44px #0b3b4f4d,0 3px 10px #0b3b4f26;padding:6px;width:208px;display:flex;flex-direction:column;gap:2px}
-.fmenu button{border:0;background:transparent;font:inherit;font-weight:600;text-align:start;padding:11px 12px;border-radius:10px;cursor:pointer;color:var(--ink)}
+.fmenu button{border:0;background:transparent;font:inherit;font-weight:600;text-align:start;padding:11px 12px;border-radius:10px;cursor:pointer;color:var(--ink);display:flex;align-items:center;gap:9px}
+.fmenu button svg{width:17px;height:17px;flex:none;stroke:currentColor;fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.fmenu .fsep{height:1px;flex:none;background:color-mix(in srgb,var(--ink) 16%,transparent);margin:3px 8px}
+.fmenu button[disabled]{opacity:.35;cursor:default}
+.fmenu button[disabled]:hover{background:transparent}
 .fmenu button:hover{background:color-mix(in srgb,var(--deep) 8%,transparent)}
 .fmenu button.del{background:color-mix(in srgb,#b3261e 10%,var(--card));color:#b3261e}
 .fmenu button:focus{outline:none}
 .fmenu button:focus-visible{outline:2px solid color-mix(in srgb,var(--deep) 55%,transparent);outline-offset:2px}
 html[data-theme="dark"] .fmenu button.del{color:#ff8a80}
+.file.moved{animation:fmoved 1.8s ease-out}
+@keyframes fmoved{0%{background:color-mix(in srgb,var(--gold) 45%,var(--card));box-shadow:0 0 0 2px var(--gold)}70%{background:color-mix(in srgb,var(--gold) 22%,var(--card));box-shadow:0 0 0 2px color-mix(in srgb,var(--gold) 55%,transparent)}100%{background:var(--card);box-shadow:0 0 0 0 transparent}}
+@media(prefers-reduced-motion:reduce){.file.moved{animation-duration:.01s}}

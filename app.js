@@ -9,6 +9,8 @@ const LOOK = {
 };
 const ICO = {
   star: '<svg viewBox="0 0 24 24"><path d="m12 3.6 2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.2-4.1 5.8-.8z"/></svg>',
+  up: '<svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
+  down: '<svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg>',
 };
 const TYPES = { lecture: 'محاضرة', section: 'سكشن', exam: 'امتحان', summary: 'ملخص', other: 'أخرى' };
 const $ = s => document.querySelector(s), app = $('#app');
@@ -865,22 +867,43 @@ function ask(fs, section, subject) {
   };
 }
 
-/* قايمة الخيارين اللي بتتفتح من زرار التلات نقط في صف الملف. */
+/* قايمة الخيارات اللي بتتفتح من زرار التلات نقط في صف الملف. */
 function closeFileMenu() {
   const d = document.getElementById('fmenu');
   if (d) d.remove();
   document.querySelectorAll('[data-menu]').forEach(b => b.setAttribute('aria-expanded', 'false'));
 }
 
-/* زرار التلات نقط: بيفتح اختيارين صغيرين تحت الزرار — تغيير الاسم، أو حذف الملف.
+/* الملفات اللي بتتعرض دلوقتي بنفس ترتيبها: بنعرف منها مين فوق الملف ومين تحته.
+   بترجع null في الأماكن اللي الترتيب فيها مالوش معنى (المفضلة، البحث، الإشعارات)
+   عشان خيارين التحريك يختفوا هناك ويفضلوا في صفحة المادة بس. */
+function shownList() {
+  if (query) return null;
+  const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
+  const sem = parts[0] === 't2' ? 's2' : parts[0] === 's' ? 's1' : '';
+  if (!sem || !parts[1] || !parts[2]) return null;
+  return files.filter(f => f.section === parts[1] && f.subject === parts[2] && (filter === 'all' || f.type === filter));
+}
+
+/* زرار التلات نقط: بيفتح قايمة صغيرة تحت الزرار — تغيير الاسم، وتحريك الملف فوق أو تحت
+   جوه مادته، وحذف الملف. التحريك بيظهر في صفحة المادة بس، وأول ملف في القايمة
+   «تحريك لأعلى» عنده بتبقى باهتة، وآخر ملف نفس الحكاية مع «تحريك لأسفل».
    القايمة بتتحسب بالبكسل من مكان الزرار عشان تفضل جوه الشاشة على الموبايل والكمبيوتر. */
 function fileMenu(id, anchor) {
   const f = files.find(x => x.id === id);
   if (!f) return;
   closeFileMenu();
+  const list = shownList();
+  const at = list ? list.findIndex(x => x.id === id) : -1;
+  const canUp = at > 0;
+  const canDown = at >= 0 && at < list.length - 1;
   const d = document.createElement('div');
   d.className = 'fmenu'; d.id = 'fmenu'; d.setAttribute('role', 'menu');
-  d.innerHTML = `<button type="button" role="menuitem" data-act="ren">تغيير الاسم</button><button type="button" role="menuitem" data-act="del" class="del">حذف الملف</button>`;
+  d.innerHTML = `<button type="button" role="menuitem" data-act="ren">تغيير الاسم</button>`
+    + (at >= 0 ? `<div class="fsep" role="separator"></div>`
+      + `<button type="button" role="menuitem" data-act="up"${canUp ? '' : ' disabled'}>${ICO.up}<span>تحريك لأعلى</span></button>`
+      + `<button type="button" role="menuitem" data-act="down"${canDown ? '' : ' disabled'}>${ICO.down}<span>تحريك لأسفل</span></button>` : '')
+    + `<button type="button" role="menuitem" data-act="del" class="del">حذف الملف</button>`;
   document.body.append(d);
   const r = anchor.getBoundingClientRect();
   const w = d.offsetWidth, h = d.offsetHeight;
@@ -904,7 +927,59 @@ function fileMenu(id, anchor) {
   addEventListener('resize', shut);
   setTimeout(() => document.addEventListener('click', onDoc, true), 0);
   d.querySelector('[data-act="ren"]').onclick = () => { shut(); renameFile(id); };
+  const up = d.querySelector('[data-act="up"]'), dn = d.querySelector('[data-act="down"]');
+  if (up) up.onclick = () => { if (!canUp) return; shut(); moveFile(id, list[at - 1].id, 'up'); };
+  if (dn) dn.onclick = () => { if (!canDown) return; shut(); moveFile(id, list[at + 1].id, 'down'); };
   d.querySelector('[data-act="del"]').onclick = () => { shut(); del(id); };
+}
+
+/* تحريك الملف خطوة واحدة: بياخد مكان الملف اللي جنبه في نفس المادة، واللي جنبه
+   بينزل مكانه. الترتيب بيتحفظ في فهرس الملفات، فبيفضل زي ما هو بعد أي تحديث
+   ولأي حد بيفتح الموقع، والملف الجديد بيرفع لفوق زي ما كان. */
+async function moveFile(id, otherId, dir) {
+  let code = adminCode;
+  if (meta.needsCode && !code) {
+    code = await askCode();
+    if (!code) return;
+  }
+  let r = null;
+  try {
+    r = await fetch('/api/files/' + id + '/move', { method: 'POST', headers: { 'x-code': code || '', 'Content-Type': 'application/json' }, body: JSON.stringify({ with: otherId, dir: dir }) });
+  } catch (e) {}
+  if (!r || !r.ok) return toast((r && (await r.json().catch(() => ({}))).error) || 'مش قادر أحرّك الملف دلوقتي');
+  if (code) adminCode = code;
+  await load();
+  flashMoved(id);
+  toast(dir === 'up' ? 'اتحرك لفوق ✅' : 'اتحرك لتحت ✅');
+}
+
+/* كود الرفع لما يبقى لسه مش متسجل في الجلسة: نفس شكل نافذة تغيير الاسم.
+   بيتكتب مرة واحدة، وبعد كده التحريك بيروح على طول. */
+function askCode() {
+  return new Promise(resolve => {
+    const m = document.createElement('div'); m.className = 'modal'; m.id = 'mvc';
+    m.innerHTML = `<div class="box"><h3>كود الرفع</h3>
+    <p class="sm" style="color:var(--muted)">مرة واحدة في الجلسة، وبعد كده الترتيب بيتحرك على طول.</p>
+    <label for="mvcI">كود الرفع</label><input id="mvcI" type="password" autocomplete="off">
+    <div class="row"><button class="btn pri" id="mvcOk">حفظ</button><button class="btn" id="mvcNo">إلغاء</button></div></div>`;
+    document.body.append(m);
+    const inp = $('#mvcI');
+    if (inp) inp.focus();
+    const shut = v => { m.remove(); resolve(v); };
+    $('#mvcNo').onclick = () => shut('');
+    $('#mvcOk').onclick = () => shut(inp.value.trim());
+    inp.onkeydown = e => { if (e.key === 'Enter') shut(inp.value.trim()); if (e.key === 'Escape') shut(''); };
+    m.addEventListener('click', e => { if (e.target === m) shut(''); });
+  });
+}
+
+/* اللمحة اللي بتوري الملف اللي اتحرك مكانه بعد الترتيب. */
+function flashMoved(id) {
+  const b = document.querySelector('[data-menu="' + id + '"]');
+  const row = b && b.closest('.file');
+  if (!row) return;
+  row.classList.add('moved');
+  setTimeout(() => row.classList.remove('moved'), 1900);
 }
 
 /* تغيير اسم ملف بعد الرفع: الاسم بس. الملف ولينكه ما بيتحركوش، والاسم الجديد بيظهر

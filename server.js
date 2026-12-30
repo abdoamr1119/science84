@@ -990,6 +990,50 @@ async function renameFile(id, title) {
   return { id: out.id, section: out.section, subject: out.subject, type: out.type, title: out.title, size: out.size, date: out.date };
 }
 
+/* ترتيب الملفات: تحريك ملف خطوة واحدة لفوق أو لتحت جوه قسمه ومادته.
+   الترتيب هو ترتيب فهرس الملفات نفسه، فبنبدّل مكان الملف مع الملف اللي جنبه
+   واللي جنبه بينزل مكانه، من غير أي رفع أو إعادة تخزين للـPDF.
+   العميل بيبعت الملف اللي هيتبدّل معاه (with) عشان يبقى نفس الصف اللي شايفه
+   حتى لو كان فيه فلتر نوع شغال، ولو مش بعته بنجيب أقرب ملف في نفس الاتجاه. */
+async function moveFile(id, withId, dir) {
+  const step = dir === 'up' ? -1 : dir === 'down' ? 1 : 0;
+  if (!step && !withId) throw new Error('bad_dir');
+  const same = (a, b) => !!(a && b && a.section === b.section && a.subject === b.subject);
+  const swapIn = list => {
+    const i = list.findIndex(x => x && x.id === id);
+    if (i < 0) throw new Error('not_found');
+    const f = list[i];
+    let j = -1;
+    if (withId) {
+      j = list.findIndex(x => x && x.id === withId);
+      if (j < 0 || !same(f, list[j])) throw new Error('not_found');
+    } else {
+      for (let k = i + step; k >= 0 && k < list.length; k += step) {
+        if (same(f, list[k])) { j = k; break; }
+      }
+    }
+    if (j < 0 || j === i) throw new Error('edge');
+    const next = list.slice();
+    next[i] = list[j]; next[j] = list[i];
+    return next;
+  };
+  if (!CLOUD) {
+    localFiles = swapIn(localFiles);
+    saveLocal(); invalidateFiles();
+    return { ok: true, id };
+  }
+  let next = null;
+  await withFiles(async () => {
+    const cur = await readFilesFresh();
+    next = swapIn(cur);
+    const w = await stPutJson(FILES_PATH, JSON.stringify(next));
+    if (!w.ok) throw new Error('list_write_failed');
+    snapFiles = next; saveSnap(snapPath('files.json'), next);
+  });
+  invalidateFiles();
+  return { ok: true, id };
+}
+
 // ===== كاش الملفات: بنقدّم الملف من الكونتاينر بدل ما نطلب نفس البايتات من Supabase كل مرة =====
 // الهدف: تقليل الـegress من Supabase. أول تحميل لملف بييجي من Supabase ويتحفظ هنا،
 // والتحميلات اللي بعده بتتقدم من الكونتاينر (صفر egress على Supabase).
@@ -1525,6 +1569,27 @@ async function handle(req, res) {
       if (e.message === 'not_found') return json(res, 404, { error: 'الملف مش موجود' });
       console.error('rename · فشل تغيير الاسم:', e.message);
       return json(res, 502, { error: 'مش قادر أغيّر الاسم دلوقتي' });
+    }
+  }
+
+  /* تحريك ملف خطوة واحدة في ترتيب مادته: بكود الرفع زي التغيير والحذف. */
+  const mvp = p.match(/^\/api\/files\/([a-f0-9]+)\/move$/);
+  if (mvp && req.method === 'POST') {
+    if (!authed(req)) return json(res, 401, { error: 'كود الرفع غلط' });
+    const buf = await readBody(req, 2048);
+    if (!buf) return json(res, 413, { error: 'البيانات كبيرة' });
+    let body = null;
+    try { body = JSON.parse(buf.toString('utf8')); } catch { return json(res, 400, { error: 'البيانات غلط' }); }
+    const withId = String((body && body.with) || '').slice(0, 40);
+    const dir = body && body.dir === 'up' ? 'up' : body && body.dir === 'down' ? 'down' : '';
+    try {
+      return json(res, 200, await moveFile(mvp[1], withId, dir));
+    } catch (e) {
+      if (e.message === 'not_found') return json(res, 404, { error: 'الملف مش موجود' });
+      if (e.message === 'edge') return json(res, 409, { error: 'مفيش ملف جنبه في الاتجاه ده' });
+      if (e.message === 'bad_dir') return json(res, 400, { error: 'الاتجاه غلط' });
+      console.error('move · فشل تحريك الملف:', e.message);
+      return json(res, 502, { error: 'مش قادر أحرّك الملف دلوقتي' });
     }
   }
 
