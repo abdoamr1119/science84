@@ -601,7 +601,7 @@ function fileRow(f) {
     <div class="t">${esc(f.title)}</div>
     <div class="m"><span class="tag">${TYPES[f.type] || f.type}</span>${esc(subName(f.section, f.subject))} · ${size(f.size)} · ${date(f.date)}</div>
   </div>
-  <div class="acts"><a class="btn pri" target="_blank" rel="noopener" href="/api/files/${f.id}" data-open="${f.id}">فتح</a><a class="btn" href="/api/files/${f.id}/download" data-dl="${f.id}">تحميل</a><button class="btn ib fav ${favs.has(f.id) ? 'on' : ''}" data-fav="${f.id}" title="${favs.has(f.id) ? 'شيل من المفضلة' : 'ضيف للمفضلة'}" aria-pressed="${favs.has(f.id)}">${ICO.star}</button><button class="btn del" data-del="${f.id}">حذف</button></div></div>`;
+  <div class="acts"><a class="btn pri" target="_blank" rel="noopener" href="/api/files/${f.id}" data-open="${f.id}">فتح</a><a class="btn" href="/api/files/${f.id}/download" data-dl="${f.id}">تحميل</a><button class="btn ib fav ${favs.has(f.id) ? 'on' : ''}" data-fav="${f.id}" title="${favs.has(f.id) ? 'شيل من المفضلة' : 'ضيف للمفضلة'}" aria-pressed="${favs.has(f.id)}">${ICO.star}</button><button class="btn ib" data-menu="${f.id}" title="خيارات الملف" aria-haspopup="menu" aria-expanded="false">⋮</button></div></div>`;
 }
 
 function render() {
@@ -631,7 +631,7 @@ function render() {
 }
 
 function bindCommon() {
-  document.querySelectorAll('[data-del]').forEach(b => b.onclick = () => del(b.dataset.del));
+  document.querySelectorAll('[data-menu]').forEach(b => b.onclick = e => { e.preventDefault(); fileMenu(b.dataset.menu, b); });
   document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { filter = b.dataset.f; render(); });
   const mg = $('#mg'); if (mg) mg.onclick = openAdmin;
   const ib = $('#instBtn'); if (ib) { ib.onclick = () => window.openInstall && window.openInstall(); if (window.syncInstall) window.syncInstall(); }
@@ -863,6 +863,87 @@ function ask(fs, section, subject) {
     if (bad) return toast(bad);
     await load(); toast('تم الرفع ✅');
   };
+}
+
+/* قايمة الخيارين اللي بتتفتح من زرار التلات نقط في صف الملف. */
+function closeFileMenu() {
+  const d = document.getElementById('fmenu');
+  if (d) d.remove();
+  document.querySelectorAll('[data-menu]').forEach(b => b.setAttribute('aria-expanded', 'false'));
+}
+
+/* زرار التلات نقط: بيفتح اختيارين صغيرين تحت الزرار — تغيير الاسم، أو حذف الملف.
+   القايمة بتتحسب بالبكسل من مكان الزرار عشان تفضل جوه الشاشة على الموبايل والكمبيوتر. */
+function fileMenu(id, anchor) {
+  const f = files.find(x => x.id === id);
+  if (!f) return;
+  closeFileMenu();
+  const d = document.createElement('div');
+  d.className = 'fmenu'; d.id = 'fmenu'; d.setAttribute('role', 'menu');
+  d.innerHTML = `<button type="button" role="menuitem" data-act="ren">تغيير الاسم</button><button type="button" role="menuitem" data-act="del" class="del">حذف الملف</button>`;
+  document.body.append(d);
+  const r = anchor.getBoundingClientRect();
+  const w = d.offsetWidth, h = d.offsetHeight;
+  const left = Math.min(Math.max(8, r.left), Math.max(8, innerWidth - w - 8));
+  let top = r.bottom + 8;
+  if (top + h > innerHeight - 8) top = Math.max(8, r.top - h - 8);
+  d.style.left = left + 'px'; d.style.top = top + 'px';
+  anchor.setAttribute('aria-expanded', 'true');
+  const shut = () => {
+    d.remove();
+    anchor.setAttribute('aria-expanded', 'false');
+    removeEventListener('keydown', onKey);
+    removeEventListener('scroll', shut, true);
+    removeEventListener('resize', shut);
+    document.removeEventListener('click', onDoc, true);
+  };
+  const onKey = e => { if (e.key === 'Escape') shut(); };
+  const onDoc = e => { if (!d.contains(e.target) && !anchor.contains(e.target)) shut(); };
+  addEventListener('keydown', onKey);
+  addEventListener('scroll', shut, true);
+  addEventListener('resize', shut);
+  setTimeout(() => document.addEventListener('click', onDoc, true), 0);
+  d.querySelector('[data-act="ren"]').onclick = () => { shut(); renameFile(id); };
+  d.querySelector('[data-act="del"]').onclick = () => { shut(); del(id); };
+}
+
+/* تغيير اسم ملف بعد الرفع: الاسم بس. الملف ولينكه ما بيتحركوش، والاسم الجديد بيظهر
+   في الصف وصفحة المادة والبحث واسم التحميل، لأنه كله بيقرا نفس الاسم من فهرس الملفات. */
+function renameFile(id) {
+  const f = files.find(x => x.id === id);
+  if (!f) return;
+  const m = document.createElement('div'); m.className = 'modal'; m.id = 'ren';
+  m.innerHTML = `<div class="box"><h3>تغيير اسم الملف</h3>
+  <p class="sm" style="color:var(--muted)">الاسم بس هو اللي بيتغير. الملف نفسه ولينكه زي ما هما.</p>
+  <label>اسم الملف</label><input id="rnt" maxlength="150" value="${esc(f.title)}">
+  ${meta.needsCode && !adminCode ? '<label>كود الرفع</label><input id="rnc" type="password" autocomplete="off">' : ''}
+  <div class="row"><button class="btn pri" id="rnok">حفظ</button><button class="btn" id="rnno">إلغاء</button></div></div>`;
+  document.body.append(m);
+  const inp = $('#rnt');
+  if (inp) { inp.focus(); inp.select(); }
+  const shut = () => m.remove();
+  $('#rnno').onclick = shut;
+  const go = async () => {
+    const title = inp.value.replace(/\s+/g, ' ').trim();
+    if (!title) return toast('اكتب اسم الملف');
+    if (title === f.title) { shut(); return; }
+    const code = $('#rnc') ? $('#rnc').value.trim() : adminCode;
+    if (meta.needsCode && !code) return toast('اكتب الكود');
+    const btn = $('#rnok'); btn.disabled = true; btn.textContent = 'بيتحفظ...';
+    let r = null;
+    try {
+      r = await fetch('/api/files/' + id + '/rename', { method: 'POST', headers: { 'x-code': code || '', 'Content-Type': 'application/json' }, body: JSON.stringify({ title: title }) });
+    } catch (e) {}
+    btn.disabled = false; btn.textContent = 'حفظ';
+    if (!r || !r.ok) return toast((r && (await r.json().catch(() => ({}))).error) || 'مش قادر أغيّر الاسم دلوقتي');
+    const saved = await r.json().catch(() => null);
+    if (code) adminCode = code;
+    f.title = (saved && saved.title) || title;
+    shut();
+    render(); toast('اتغير الاسم ✅');
+  };
+  $('#rnok').onclick = go;
+  if (inp) inp.onkeydown = e => { if (e.key === 'Enter') go(); if (e.key === 'Escape') shut(); };
 }
 
 async function del(id) {

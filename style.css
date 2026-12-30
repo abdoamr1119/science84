@@ -979,3 +979,10 @@ html[data-skin] .ldatom .elec{fill:var(--mint)}
 /* كينج: هيدر غامق مع إنك غامق، فالـ placeholder يبقى ذهبي فاتح */
 html[data-skin="king"] .search::placeholder{color:#d9c39a}
 html[data-skin="king"] .search:focus{background:#ffffff26}
+.fmenu{position:fixed;z-index:40;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 20px 44px #0b3b4f4d,0 3px 10px #0b3b4f26;padding:6px;width:208px;display:flex;flex-direction:column;gap:2px}
+.fmenu button{border:0;background:transparent;font:inherit;font-weight:600;text-align:start;padding:11px 12px;border-radius:10px;cursor:pointer;color:var(--ink)}
+.fmenu button:hover{background:color-mix(in srgb,var(--deep) 8%,transparent)}
+.fmenu button.del{background:color-mix(in srgb,#b3261e 10%,var(--card));color:#b3261e}
+.fmenu button:focus{outline:none}
+.fmenu button:focus-visible{outline:2px solid color-mix(in srgb,var(--deep) 55%,transparent);outline-offset:2px}
+html[data-theme="dark"] .fmenu button.del{color:#ff8a80}

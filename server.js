@@ -959,6 +959,37 @@ async function delFile(f) {
   } catch (e) { console.error('sb_mirror_del', e.message); }
 }
 
+/* تغيير اسم الملف: الاسم بس اللي بيتغير في فهرس الملفات، مش مفتاح الأوبجكت في التخزين.
+   عشان كده اللينكات والتحميلات بتفضل زي ما هي، وأي مكان بيقرا الاسم من الفهرس
+   (صف الملف، صفحة المادة، البحث، إحصائيات الملفات، واسم ملف التحميل) بيشوف الاسم الجديد. */
+async function renameFile(id, title) {
+  if (!CLOUD) {
+    const f = localFiles.find(x => x && x.id === id);
+    if (!f) throw new Error('not_found');
+    f.title = title; saveLocal(); invalidateFiles();
+    return { id: f.id, title: f.title };
+  }
+  let out = null;
+  await withFiles(async () => {
+    const cur = await readFilesFresh();
+    const i = cur.findIndex(x => x && x.id === id);
+    if (i < 0) throw new Error('not_found');
+    const row = Object.assign({}, cur[i], { title });
+    const next = cur.slice(); next[i] = row;
+    const w = await stPutJson(FILES_PATH, JSON.stringify(next));
+    if (!w.ok) throw new Error('list_write_failed');
+    snapFiles = next; saveSnap(snapPath('files.json'), next);
+    out = row;
+  });
+  invalidateFiles();
+  /* النسخة التاريخية في Supabase: الاسم بس. لو فشلت مش بنوقف التغيير، المصدر بقى Tigris. */
+  try {
+    const r = await sb('/rest/v1/files?id=eq.' + encodeURIComponent(id), { method: 'PATCH', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' }, body: JSON.stringify({ title }) });
+    if (!r.ok) console.error('sb_mirror_rename', r.status);
+  } catch (e) { console.error('sb_mirror_rename', e.message); }
+  return { id: out.id, section: out.section, subject: out.subject, type: out.type, title: out.title, size: out.size, date: out.date };
+}
+
 // ===== كاش الملفات: بنقدّم الملف من الكونتاينر بدل ما نطلب نفس البايتات من Supabase كل مرة =====
 // الهدف: تقليل الـegress من Supabase. أول تحميل لملف بييجي من Supabase ويتحفظ هنا،
 // والتحميلات اللي بعده بتتقدم من الكونتاينر (صفر egress على Supabase).
@@ -1475,6 +1506,26 @@ async function handle(req, res) {
     const f = await getFile(sh[1]);
     if (!f) { res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' }); return res.end('<!doctype html><meta charset="utf-8"><title>مش موجود</title><div style="font-family:Tahoma,sans-serif;direction:rtl;text-align:center;padding:48px;color:#0b3a4a"><h2>الملف مش موجود</h2><p><a href="/" style="color:#1f9d6b">ارجع للرئيسية</a></p></div>'); }
     return sendFile(req, res, f, false);
+  }
+
+  /* تغيير اسم ملف بعد الرفع: بكود الرفع زي باقي عمليات الإدارة. الاسم بس، من غير رفع أو نقل للأوبجكت. */
+  const rn = p.match(/^\/api\/files\/([a-f0-9]+)\/rename$/);
+  if (rn && req.method === 'POST') {
+    if (!authed(req)) return json(res, 401, { error: 'كود الرفع غلط' });
+    const buf = await readBody(req, 4096);
+    if (!buf) return json(res, 413, { error: 'البيانات كبيرة' });
+    let body = null;
+    try { body = JSON.parse(buf.toString('utf8')); } catch { return json(res, 400, { error: 'البيانات غلط' }); }
+    const title = String((body && body.title) || '').replace(/\s+/g, ' ').trim().slice(0, 150);
+    if (!title) return json(res, 400, { error: 'اكتب اسم الملف' });
+    try {
+      const f = await renameFile(rn[1], title);
+      return json(res, 200, f);
+    } catch (e) {
+      if (e.message === 'not_found') return json(res, 404, { error: 'الملف مش موجود' });
+      console.error('rename · فشل تغيير الاسم:', e.message);
+      return json(res, 502, { error: 'مش قادر أغيّر الاسم دلوقتي' });
+    }
   }
 
   const m = p.match(/^\/api\/files\/([a-f0-9]+)(\/download)?$/);
