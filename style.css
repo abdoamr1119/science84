@@ -812,6 +812,7 @@ html[data-skin="rose"]{--wel-accent:#ff9ec4;--wel-b1:#ff9ec4;--wel-b2:#c9346c}
 .dlcbtns{margin-inline-start:auto;display:flex;gap:6px}
 .dlmv{width:32px;height:30px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:.75rem;cursor:pointer;line-height:1}
 .dlmv.del{color:#c0392b;border-color:#c0392b66}
+.dlmv.num{width:auto;min-width:34px;padding:0 9px;font-weight:700}
 .dlct,.dlcs{width:100%;margin-bottom:6px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:.9rem}
 .dlcb{width:100%;margin-bottom:6px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:.9rem;resize:vertical;line-height:1.7}
 .dlcard .dlchips{margin-top:2px}

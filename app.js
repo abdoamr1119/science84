@@ -1517,6 +1517,7 @@ function dlCardHTML(c, i) {
     + '<span class="dlctype">' + esc(c.t || '') + '</span>'
     + '<span class="dlcbtns"><button type="button" class="dlmv" data-mv="up" data-i="' + i + '" aria-label="طلّع فوق">&#9650;</button>'
     + '<button type="button" class="dlmv" data-mv="dn" data-i="' + i + '" aria-label="نزّل تحت">&#9660;</button>'
+    + '<button type="button" class="dlmv num" data-num="' + i + '" aria-label="حرّك الكارت لرقم">رقم</button>'
     + '<button type="button" class="dlmv del" data-rm="' + i + '" aria-label="احذف الكارت">&#10005;</button></span></div>'
     + '<input class="dlct" data-f="h" data-i="' + i + '" value="' + esc(c.h || '') + '" placeholder="العنوان" autocomplete="off">'
     + '<textarea class="dlcb" data-f="b" data-i="' + i + '" rows="2" placeholder="النص، وكل سطر لوحده">' + esc((c.b || []).join('\n')) + '</textarea>'
@@ -1548,6 +1549,55 @@ function dlHTML() {
     + '<button class="btn" type="button" id="dlNew">كارت جديد</button></div></div>'
     + '<div class="eg"><h4>الأيام الجاية · ١٤ يوم</h4><div class="dllist">' + rows + '</div></div>';
 }
+/* تحريك الكارت لرقم: بيتقبل أرقام عربية وإنجليزي، والمسافات بتتشال. الكارت
+   بياخد المكان اللي اتكتب، واللي تحته بيرقّم من جديد. الترتيب لسه مسوّدة زي
+   الأسهم، و«حفظ المكتبة» هو اللي بيثبّته. */
+const arNum = v => String(v == null ? '' : v)
+  .replace(/[\u0660-\u0669]/g, d => String(d.charCodeAt(0) - 0x0660))
+  .replace(/[\u06F0-\u06F9]/g, d => String(d.charCodeAt(0) - 0x06F0))
+  .replace(/[\s\u00A0\u202F]/g, '');
+function dlJump(i, n) {
+  const lib = draft.cards || [], card = lib[i];
+  if (!card || n === i + 1) return;
+  lib.splice(i, 1); lib.splice(n - 1, 0, card);
+  paintDaily();
+  toast('الكارت بقى رقم ' + ar(n));
+}
+function dlNumCard(i) {
+  const lib = draft.cards || [], card = lib[i];
+  if (!card) return;
+  const m = document.createElement('div');
+  m.className = 'modal'; m.id = 'dlnum';
+  m.innerHTML = '<div class="box gate numcard" role="dialog" aria-modal="true" aria-labelledby="dlnumT">'
+    + '<h3 id="dlnumT">تحريك الكارت لرقم</h3>'
+    + '<label for="dlnumin">الرقم</label>'
+    + '<input id="dlnumin" type="text" inputmode="numeric" autocomplete="off" value="' + ar(i + 1) + '">'
+    + '<p class="gerr" id="dlnumerr" hidden><span></span>' + ICO.info + '</p>'
+    + '<div class="row"><button class="btn pri" id="dlnumOk" type="button">تحريك</button><button class="btn" id="dlnumNo" type="button">إلغاء</button></div>'
+    + '</div>';
+  document.body.append(m);
+  const inp = $('#dlnumin');
+  if (inp) { inp.focus(); inp.select(); }
+  const shut = () => m.remove();
+  const bad = msg => {
+    if (inp) inp.classList.add('bad');
+    const e = $('#dlnumerr');
+    if (e) { const sp = e.querySelector('span'); if (sp) sp.textContent = msg; e.hidden = false; }
+    if (inp) { inp.focus(); inp.select(); }
+  };
+  const go = () => {
+    const raw = arNum(inp.value);
+    if (!raw) return bad('اكتب رقم');
+    if (!/^\d{1,6}$/.test(raw) || +raw < 1 || +raw > lib.length) return bad('الرقم من ١ لـ ' + ar(lib.length));
+    const n = +raw;
+    shut();
+    dlJump(i, n);
+  };
+  inp.oninput = () => { inp.classList.remove('bad'); const e = $('#dlnumerr'); if (e) e.hidden = true; };
+  inp.onkeydown = e => { if (e.key === 'Enter') go(); if (e.key === 'Escape') shut(); };
+  $('#dlnumNo').onclick = shut;
+  $('#dlnumOk').onclick = go;
+}
 function paintDaily() {
   const box = $('#adaily'); if (!box) return;
   if (!Array.isArray(draft.cards) || !draft.cards.length) draft.cards = dlLib();
@@ -1578,6 +1628,7 @@ function paintDaily() {
     if (j < 0 || j >= lib.length) return;
     const x = lib[i]; lib[i] = lib[j]; lib[j] = x; paintDaily();
   });
+  document.querySelectorAll('#adaily [data-num]').forEach(b => b.onclick = () => dlNumCard(+b.dataset.num));
   document.querySelectorAll('#adaily [data-rm]').forEach(b => b.onclick = () => {
     if (!confirm('تحذف الكارت ده من المكتبة؟')) return;
     draft.cards.splice(+b.dataset.rm, 1); paintDaily();
