@@ -381,6 +381,9 @@ html[data-theme="dark"] .box.gate input.bad{background:#3a1a18;border-color:#e57
 .gerr{display:flex;align-items:center;gap:6px;color:#c62828;font-size:.83rem;margin:8px 0 0;text-align:start}
 .gerr svg{width:15px;height:15px;flex:none;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 html[data-theme="dark"] .gerr{color:#ff8a80}
+#gate .gico{background:color-mix(in srgb,var(--gold) 34%,#fff)}
+#gate .gico svg{stroke:color-mix(in srgb,var(--gold) 45%,#8a6a24)}
+#gate .row{margin-top:16px}
 .gnote{color:var(--muted);font-size:.77rem;margin:14px 0 0;line-height:1.6}
 
 /* اللوحة */

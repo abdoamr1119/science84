@@ -11,6 +11,8 @@ const ICO = {
   star: '<svg viewBox="0 0 24 24"><path d="m12 3.6 2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.2-4.1 5.8-.8z"/></svg>',
   up: '<svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
   down: '<svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg>',
+  lock: '<svg viewBox="0 0 24 24"><rect x="4.5" y="10" width="15" height="10.5" rx="2.6"/><path d="M8.2 10V7.4a3.8 3.8 0 0 1 7.6 0V10"/></svg>',
+  info: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8.2v.1M12 11.6v4.2"/></svg>',
 };
 const TYPES = { lecture: 'محاضرة', section: 'سكشن', exam: 'امتحان', summary: 'ملخص', other: 'أخرى' };
 const $ = s => document.querySelector(s), app = $('#app');
@@ -892,6 +894,9 @@ function shownList() {
 function fileMenu(id, anchor) {
   const f = files.find(x => x.id === id);
   if (!f) return;
+  /* القايمة بتتفتح بكود الرفع: لو الكود لسه مش متسجل في الجلسة بنفتح صفحة المسؤول
+     الأول، وبعد ما يتقبل بنفتح القايمة على نفس الملف. */
+  if (meta.needsCode && !adminCode) return openGate(() => fileMenu(id, anchor));
   closeFileMenu();
   const list = shownList();
   const at = list ? list.findIndex(x => x.id === id) : -1;
@@ -937,11 +942,8 @@ function fileMenu(id, anchor) {
    بينزل مكانه. الترتيب بيتحفظ في فهرس الملفات، فبيفضل زي ما هو بعد أي تحديث
    ولأي حد بيفتح الموقع، والملف الجديد بيرفع لفوق زي ما كان. */
 async function moveFile(id, otherId, dir) {
-  let code = adminCode;
-  if (meta.needsCode && !code) {
-    code = await askCode();
-    if (!code) return;
-  }
+  const code = adminCode;
+  toast('بيتحرك...');
   let r = null;
   try {
     r = await fetch('/api/files/' + id + '/move', { method: 'POST', headers: { 'x-code': code || '', 'Content-Type': 'application/json' }, body: JSON.stringify({ with: otherId, dir: dir }) });
@@ -953,24 +955,47 @@ async function moveFile(id, otherId, dir) {
   toast(dir === 'up' ? 'اتحرك لفوق ✅' : 'اتحرك لتحت ✅');
 }
 
-/* كود الرفع لما يبقى لسه مش متسجل في الجلسة: نفس شكل نافذة تغيير الاسم.
-   بيتكتب مرة واحدة، وبعد كده التحريك بيروح على طول. */
-function askCode() {
-  return new Promise(resolve => {
-    const m = document.createElement('div'); m.className = 'modal'; m.id = 'mvc';
-    m.innerHTML = `<div class="box"><h3>كود الرفع</h3>
-    <p class="sm" style="color:var(--muted)">مرة واحدة في الجلسة، وبعد كده الترتيب بيتحرك على طول.</p>
-    <label for="mvcI">كود الرفع</label><input id="mvcI" type="password" autocomplete="off">
-    <div class="row"><button class="btn pri" id="mvcOk">حفظ</button><button class="btn" id="mvcNo">إلغاء</button></div></div>`;
-    document.body.append(m);
-    const inp = $('#mvcI');
-    if (inp) inp.focus();
-    const shut = v => { m.remove(); resolve(v); };
-    $('#mvcNo').onclick = () => shut('');
-    $('#mvcOk').onclick = () => shut(inp.value.trim());
-    inp.onkeydown = e => { if (e.key === 'Enter') shut(inp.value.trim()); if (e.key === 'Escape') shut(''); };
-    m.addEventListener('click', e => { if (e.target === m) shut(''); });
-  });
+/* صفحة المسؤول: قفل بيتفتح بكود الرفع قبل قايمة التلات نقط. الكود بيتأكد من السيرفر،
+   ولو صح بيتسجل للجلسة (لحد ما الصفحة تتقفل)، فبعد كده القايمة بتفتح على طول
+   وتغيير الاسم والحذف مش بيسألوا عليه تاني. الكود الغلط بيلوّن الخانة ويوري
+   رسالة تحتيها والكارت بيفضل مفتوح عشان يجرب تاني. */
+function openGate(next) {
+  const m = document.createElement('div');
+  m.className = 'modal'; m.id = 'gate';
+  m.innerHTML = `<div class="box gate" role="dialog" aria-modal="true" aria-labelledby="gateT">
+    <div class="gico">${ICO.lock}</div>
+    <h3 id="gateT">صفحة المسؤول</h3>
+    <p class="gsub sm">خيارات الملف بتتفتح بكود الرفع. اكتبه مرة واحدة، وبعد كده القايمة بتفتح على طول.</p>
+    <label for="gk">الكود</label>
+    <input id="gk" type="password" autocomplete="off">
+    <p class="gerr" id="gerr" hidden><span>الكود غلط، جرب تاني</span>${ICO.info}</p>
+    <div class="row"><button class="btn pri" id="gok" type="button">دخول</button><button class="btn" id="gno" type="button">إلغاء</button></div>
+  </div>`;
+  document.body.append(m);
+  const inp = $('#gk');
+  if (inp) inp.focus();
+  const shut = () => m.remove();
+  const bad = () => {
+    inp.classList.add('bad');
+    const e = $('#gerr'); if (e) e.hidden = false;
+    inp.focus(); inp.select();
+  };
+  const go = async () => {
+    const code = inp.value.trim();
+    if (!code) { bad(); return; }
+    const btn = $('#gok');
+    btn.disabled = true; btn.textContent = 'بيدخل...';
+    let r = null;
+    try { r = await fetch('/api/code', { method: 'POST', headers: { 'x-code': code } }); } catch (e) {}
+    btn.disabled = false; btn.textContent = 'دخول';
+    if (!r || !r.ok) { bad(); return; }
+    adminCode = code;
+    shut();
+    if (typeof next === 'function') next();
+  };
+  $('#gno').onclick = shut;
+  $('#gok').onclick = go;
+  if (inp) inp.onkeydown = e => { if (e.key === 'Enter') go(); if (e.key === 'Escape') shut(); };
 }
 
 /* اللمحة اللي بتوري الملف اللي اتحرك مكانه بعد الترتيب. */
@@ -991,7 +1016,6 @@ function renameFile(id) {
   m.innerHTML = `<div class="box"><h3>تغيير اسم الملف</h3>
   <p class="sm" style="color:var(--muted)">الاسم بس هو اللي بيتغير. الملف نفسه ولينكه زي ما هما.</p>
   <label>اسم الملف</label><input id="rnt" maxlength="150" value="${esc(f.title)}">
-  ${meta.needsCode && !adminCode ? '<label>كود الرفع</label><input id="rnc" type="password" autocomplete="off">' : ''}
   <div class="row"><button class="btn pri" id="rnok">حفظ</button><button class="btn" id="rnno">إلغاء</button></div></div>`;
   document.body.append(m);
   const inp = $('#rnt');
@@ -1002,8 +1026,7 @@ function renameFile(id) {
     const title = inp.value.replace(/\s+/g, ' ').trim();
     if (!title) return toast('اكتب اسم الملف');
     if (title === f.title) { shut(); return; }
-    const code = $('#rnc') ? $('#rnc').value.trim() : adminCode;
-    if (meta.needsCode && !code) return toast('اكتب الكود');
+    const code = adminCode;
     const btn = $('#rnok'); btn.disabled = true; btn.textContent = 'بيتحفظ...';
     let r = null;
     try {
@@ -1023,7 +1046,7 @@ function renameFile(id) {
 
 async function del(id) {
   if (!confirm('متأكد إنك عايز تحذف الملف ده؟')) return;
-  const code = meta.needsCode ? prompt('كود الحذف') : '';
+  const code = adminCode;
   const r = await fetch('/api/files/' + id, { method: 'DELETE', headers: { 'x-code': code || '' } });
   if (!r.ok) return toast((await r.json().catch(() => ({}))).error || 'مش قادر أحذف');
   await load(); toast('اتحذف');
