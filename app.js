@@ -669,7 +669,7 @@ function favoritesView() {
 
 /* ===== حالة التحميل: ذرة الموقع ===== */
 let ldTimer = null;
-const LD_SLOW = 'السيرفر بطيء شوية، لسه بنحاول';
+const LD_SLOW = 'السيرفر عليه ضغط دلوقتي، لسه بنحاول';
 const LD_FIRST = 'ثواني بنجهز الملفات';
 function atomLoading() {
   const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
