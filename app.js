@@ -1768,6 +1768,13 @@ async function loadStats() {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return;
     statsRange = 'day'; statsDay = v; loadStats();
   };
+  /* على اللاب الضغط على نص الشيب بيفوّس على جزء مخفي من حقل التاريخ من غير ما يفتح
+     التقويم (الموبايل بيفتحه لوحده). فبنفتحه بنفسنا، ولو المتصفح فاتحه خلاص بنسكت. */
+  const chip = box.querySelector('.stdate');
+  if (pick && chip) chip.onclick = () => {
+    if (window.matchMedia && !matchMedia('(hover:hover) and (pointer:fine)').matches) return;
+    try { if (pick.showPicker) pick.showPicker(); } catch (e) {}
+  };
   const clr = box.querySelector('[data-dayclear]');
   if (clr) clr.onclick = () => { statsRange = '7'; statsDay = ''; loadStats(); };
 }
