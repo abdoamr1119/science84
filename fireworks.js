@@ -33,7 +33,7 @@
     '.ny84-mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;' +
       'justify-content:center;gap:10px;padding:0 16px;text-align:center}' +
     '.ny84-year{font-family:Cairo,Tahoma,sans-serif;font-weight:800;line-height:1;' +
-      'font-size:clamp(64px,15vw,190px);letter-spacing:.01em;' +
+      'font-size:clamp(96px,34vw,190px);letter-spacing:.01em;' +
       'background:linear-gradient(180deg,#fff4cf 0%,#ffdf8d 34%,#ffc857 62%,#e19b21 100%);' +
       '-webkit-background-clip:text;background-clip:text;color:transparent;' +
       'filter:drop-shadow(0 8px 26px rgba(255,196,70,.42)) drop-shadow(0 1px 1px rgba(255,240,200,.7));' +
