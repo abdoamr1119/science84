@@ -1605,7 +1605,7 @@ async function handle(req, res) {
     return sendFile(req, res, f, !!m[2]);
   }
 
-  const WEB = ['index.html', 'style.css', 'app.js', 'snow.js', 'logo.svg', 'manifest.webmanifest', 'sw.js'];
+  const WEB = ['index.html', 'style.css', 'app.js', 'snow.js', 'fireworks.js', 'logo.svg', 'manifest.webmanifest', 'sw.js'];
   const name = p === '/' ? 'index.html' : p.slice(1);
   if (ICONS[name]) {
     const buf = Buffer.from(ICONS[name], 'base64');
