@@ -7,6 +7,9 @@
      (= 2027-01-05T22:00:00Z، يعني آخر لحظة في يوم ٥ يناير) الثلج بيقف لوحده،
      ومش بيرجع تاني بعد كده. */
   var CUTOFF = Date.UTC(2027, 0, 5, 22, 0, 0);
+  /* نفس اللحظة دي بتقراها كمان طبقة احتفال ٢٠٢٧ (fireworks.js) من هنا،
+     عشان الثلج والاحتفال يقفوا مع بعض ومفيش تاريخين يبعدوا عن بعض. */
+  window.__snow84Cutoff = CUTOFF;
   if (Date.now() >= CUTOFF) return;
 
   try { if (sessionStorage.getItem(KEY)) return; } catch (e) { return; }
