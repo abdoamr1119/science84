@@ -1,6 +1,7 @@
 /* احتفال ٢٠٢٧ · ألعاب نارية ذهبية أول ما حد يدخل الموقع.
    ٥ ثواني بس وبعدين الطبقة بتتشال خالص، والزرار والنقر بيعدّي عادي (pointer-events:none).
-   مرة واحدة في اليوم لكل زائر، ومش بيشتغل خالص لو الزائر طالب تقليل الحركة.
+   مرة واحدة لكل متصفح (بتتسجل في localStorage، فمش بترجع تاني على المتصفح ده)،
+   ومش بيشتغل خالص لو الزائر طالب تقليل الحركة.
    نهاية الاحتفال = نفس لحظة وقفة الثلج بالظبط، والتاريخ بيتقرا من snow.js نفسه. */
 (function () {
   var KEY = 'fw84', DUR = 5000, FADE_AT = 4400;
@@ -13,12 +14,9 @@
 
   try { if (matchMedia('(prefers-reduced-motion: reduce)').matches) return; } catch (e) {}
 
-  /* مرة واحدة في اليوم (بتوقيت القاهرة) */
-  var day;
-  try { day = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }); }
-  catch (e) { day = new Date().toDateString(); }
-  try { if (sessionStorage.getItem(KEY) === day) return; } catch (e) { return; }
-  try { sessionStorage.setItem(KEY, day); } catch (e) {}
+  /* مرة واحدة لكل متصفح: أول ما يشوفها بتتسجل، ومش بترجع تاني على المتصفح ده */
+  try { if (localStorage.getItem(KEY)) return; } catch (e) { return; }
+  try { localStorage.setItem(KEY, '1'); } catch (e) {}
 
   var CSS =
     '.ny84{position:fixed;inset:0;z-index:58;pointer-events:none;overflow:hidden;contain:strict;' +
